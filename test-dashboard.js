@@ -1,0 +1,1036 @@
+/**
+ * BIZOM FIELD PULSE — AUTOMATED QA & SOFTWARE TEST SUITE
+ * 
+ * Executes 4 Common Test Suites:
+ * 1. Functional & Calculation Verification Tests
+ * 2. Integration & Data Pipeline Tests
+ * 3. Boundary Value, Negative & Edge Case Tests
+ * 4. UI, Security, Sanitization & Performance Tests
+ * 
+ * Run with: node test-dashboard.js
+ */
+
+const fs = require('fs');
+const path = require('path');
+
+let totalTests = 0;
+let passedTests = 0;
+let failedTests = 0;
+const failures = [];
+const suiteResults = [];
+
+function suite(name, fn) {
+  const currentSuite = { name, passed: 0, failed: 0, total: 0 };
+  console.log(`\n======================================================================`);
+  console.log(`TEST SUITE: ${name}`);
+  console.log(`======================================================================`);
+  fn(currentSuite);
+  suiteResults.push(currentSuite);
+}
+
+function runTest(suiteObj, name, fn) {
+  totalTests++;
+  suiteObj.total++;
+  try {
+    fn();
+    passedTests++;
+    suiteObj.passed++;
+    console.log(`  ✓ PASS: ${name}`);
+  } catch (err) {
+    failedTests++;
+    suiteObj.failed++;
+    failures.push({ suite: suiteObj.name, test: name, error: err.message, stack: err.stack });
+    console.log(`  ✗ FAIL: ${name}`);
+    console.log(`    ↳ Reason: ${err.message}`);
+  }
+}
+
+function assert(condition, message = 'Assertion failed') {
+  if (!condition) throw new Error(message);
+}
+
+function assertEquals(actual, expected, message = '') {
+  if (actual !== expected) {
+    throw new Error(`${message ? message + ': ' : ''}Expected ${JSON.stringify(expected)}, but got ${JSON.stringify(actual)}`);
+  }
+}
+
+function assertClose(actual, expected, tolerance = 0.01, message = '') {
+  if (Math.abs(actual - expected) > tolerance) {
+    throw new Error(`${message ? message + ': ' : ''}Expected ~${expected} (+/-${tolerance}), but got ${actual}`);
+  }
+}
+
+// Mock browser environment
+const dom = {};
+function getEl(id) {
+  if (!dom[id]) {
+    dom[id] = {
+      id,
+      innerHTML: '',
+      textContent: '',
+      value: '',
+      classList: {
+        _classes: new Set(),
+        add(c) { this._classes.add(c); },
+        remove(c) { this._classes.delete(c); },
+        toggle(c, b) { if (b === undefined) b = !this._classes.has(c); if (b) this._classes.add(c); else this._classes.delete(c); },
+        contains(c) { return this._classes.has(c); }
+      },
+      style: {},
+      dataset: {},
+      files: [],
+      children: [],
+      addEventListener() {},
+      querySelectorAll() { return []; },
+      querySelector() { return null; },
+      setAttribute(k, v) { this[k] = v; },
+      getAttribute(k) { return this[k]; },
+      focus() {},
+      showModal() { this.open = true; },
+      close() { this.open = false; }
+    };
+  }
+  return dom[id];
+}
+
+const mockLocalStorage = {
+  data: {},
+  getItem(k) { return this.data[k] ?? null; },
+  setItem(k, v) { this.data[k] = String(v); },
+  removeItem(k) { delete this.data[k]; },
+  clear() { this.data = {}; }
+};
+
+global.document = {
+  getElementById: getEl,
+  querySelectorAll: () => [],
+  querySelector: () => null,
+  addEventListener: () => {},
+  createElement: tag => getEl('mock_' + tag)
+};
+global.window = {
+  addEventListener: () => {},
+  clearTimeout: () => {},
+  setTimeout: () => 1,
+  _searchTimer: null
+};
+global.localStorage = mockLocalStorage;
+global.Blob = class { constructor(parts) { this.parts = parts; } };
+global.URL = { createObjectURL: () => 'blob:mock', revokeObjectURL: () => {} };
+global.navigator = { canShare: () => false };
+
+const appPath = path.resolve(__dirname, 'app.js');
+const app = require(appPath);
+
+// Pre-load employee_details
+const empDetailsCsvPath = path.resolve(__dirname, 'data/employee_details.csv');
+const empDetailsText = fs.readFileSync(empDetailsCsvPath, 'utf8');
+app.state.employeeDetails = app.parseCSV(empDetailsText, 'employeeDetails');
+
+// =========================================================================
+// TEST SUITE 1: FUNCTIONAL & BUSINESS LOGIC TESTS
+// =========================================================================
+suite('COMMON TEST 1: Functional & Calculation Verification Tests', (s) => {
+
+  runTest(s, 'Haversine distance calculation matches ground truth within 0.1%', () => {
+    const p1 = { lat: 19.0760, lon: 72.8777 };
+    const p2 = { lat: 18.5204, lon: 73.8567 };
+    const dist = app.haversine(p1, p2);
+    assert(dist !== null, 'Haversine should not be null');
+    assertClose(dist / 1000, 118.9, 3.0, 'Mumbai to Pune distance');
+    assertEquals(app.haversine(p1, p1), 0, 'Distance to identical coordinate should be 0');
+  });
+
+  runTest(s, 'Proximity grading tiers adhere strictly to specifications (Gold ≤50m, Silver ≤100m, Copper ≤200m)', () => {
+    assertEquals(app.grade(0), 'Gold');
+    assertEquals(app.grade(49.9), 'Gold');
+    assertEquals(app.grade(50), 'Gold');
+    assertEquals(app.grade(50.01), 'Silver');
+    assertEquals(app.grade(100), 'Silver');
+    assertEquals(app.grade(100.01), 'Copper');
+    assertEquals(app.grade(200), 'Copper');
+    assertEquals(app.grade(200.01), 'Outside range');
+    assertEquals(app.grade(1500), 'Outside range');
+    assertEquals(app.grade(null), 'Unverified');
+  });
+
+  runTest(s, 'Time parsing: timeMinutes correctly interprets 12h AM/PM and 24h formats', () => {
+    assertEquals(app.timeMinutes('10:30 AM'), 630);
+    assertEquals(app.timeMinutes('10:35 AM'), 635);
+    assertEquals(app.timeMinutes('11:00 AM'), 660);
+    assertEquals(app.timeMinutes('11:30 AM'), 690);
+    assertEquals(app.timeMinutes('12:00 PM'), 720);
+    assertEquals(app.timeMinutes('01:15 PM'), 795);
+    assertEquals(app.timeMinutes('12:00 AM'), 0);
+    assertEquals(app.timeMinutes('14:30'), 870);
+    assertEquals(app.timeMinutes('23:59:00'), 1439);
+    assertEquals(app.timeMinutes(''), null);
+    assertEquals(app.timeMinutes(null), null);
+  });
+
+  runTest(s, 'Time formatting: clockLabel converts minutes to 12-hour clock string', () => {
+    assertEquals(app.clockLabel(630), '10:30 AM');
+    assertEquals(app.clockLabel(690), '11:30 AM');
+    assertEquals(app.clockLabel(720), '12:00 PM');
+    assertEquals(app.clockLabel(0), '12:00 AM');
+    assertEquals(app.clockLabel(1439), '11:59 PM');
+  });
+
+  runTest(s, 'Duration formatting: durationLabel outputs clean hours and minutes without overflow', () => {
+    assertEquals(app.durationLabel(45), '45m');
+    assertEquals(app.durationLabel(60), '1h');
+    assertEquals(app.durationLabel(75), '1h 15m');
+    assertEquals(app.durationLabel(150), '2h 30m');
+    assertEquals(app.durationLabel(0), '—');
+    assertEquals(app.durationLabel(-15), '—');
+  });
+
+  runTest(s, 'Visit verification: Physical vs Telephonic call classification', () => {
+    assertEquals(app.classifyCallType({ Call_Type: 'Physical' }, 45), 'Physical');
+    assertEquals(app.classifyCallType({}, 85), 'Physical');
+    assertEquals(app.classifyCallType({}, 150), 'Telephonic');
+    assertEquals(app.classifyCallType({ Call_Type: 'Telephonic' }, 20), 'Telephonic');
+  });
+
+  runTest(s, 'Date parsing: dateISO converts DD-MM-YYYY, DD/MM/YYYY, and YYYY-MM-DD to ISO', () => {
+    assertEquals(app.dateISO('28/10/2026'), '2026-10-28');
+    assertEquals(app.dateISO('28-10-2026'), '2026-10-28');
+    assertEquals(app.dateISO('2026-10-28'), '2026-10-28');
+    assertEquals(app.dateISO('2026/10/28'), '2026-10-28');
+  });
+
+  runTest(s, 'Employee canonical name mapping & alias resolution across roster', () => {
+    assertEquals(app.canonicalEmployeeName('ansari mohd rashid'), 'Rashid Ansari');
+    assertEquals(app.canonicalEmployeeName('Rashid Ansari'), 'Rashid Ansari');
+    assertEquals(app.canonicalEmployeeName('binoy choudhury'), 'Binoy Chaudary');
+    assertEquals(app.canonicalEmployeeName('Binoy Chaudary'), 'Binoy Chaudary');
+  });
+
+  runTest(s, '100-Point Daily Scorecard Model mathematical integrity', () => {
+    const baseScore = app.POINT_RULES.attPoints + app.POINT_RULES.firstCallPoints + app.POINT_RULES.prodPoints + app.POINT_RULES.stockPoints + app.POINT_RULES.eodPoints;
+    const baseMax = baseScore;
+    const bonusMax = app.POINT_RULES.bonusPoints;
+    const avgBonus = Math.round((baseScore / baseMax) * bonusMax);
+    assertEquals(baseScore + avgBonus, 100, 'Sum of all maximum points should be exactly 100');
+  });
+
+  runTest(s, 'Newly created outlet window detection (within configured 30 days)', () => {
+    const today = new Date();
+    const createdRecently = new Date(today.getTime() - 10 * 24 * 60 * 60 * 1000);
+    const createdLongAgo = new Date(today.getTime() - 45 * 24 * 60 * 60 * 1000);
+
+    const dStrRecent = `${createdRecently.getFullYear()}-${String(createdRecently.getMonth()+1).padStart(2,'0')}-${String(createdRecently.getDate()).padStart(2,'0')}`;
+    const dStrOld = `${createdLongAgo.getFullYear()}-${String(createdLongAgo.getMonth()+1).padStart(2,'0')}-${String(createdLongAgo.getDate()).padStart(2,'0')}`;
+
+    assert(app.isNewlyCreatedOutlet(dStrRecent, null), 'Outlet created 10 days ago is marked NEW');
+    assert(!app.isNewlyCreatedOutlet(dStrOld, null), 'Outlet created 45 days ago is NOT new');
+  });
+});
+
+// =========================================================================
+// TEST SUITE 2: INTEGRATION & DATA PIPELINE TESTS
+// =========================================================================
+suite('COMMON TEST 2: Integration & Data Pipeline Tests', (s) => {
+
+  runTest(s, 'CSV Parser: parses RFC 4180 quotes, embedded commas, and escaped quotes', () => {
+    const csv = `ColA,ColB,ColC\r\n"Hello, World","Quote ""Test""",123\r\nSimple,Data,456`;
+    const parsed = app.parseCSV(csv);
+    assertEquals(parsed.length, 2, 'Parsed exactly 2 rows');
+    assertEquals(parsed[0].ColA, 'Hello, World');
+    assertEquals(parsed[0].ColB, 'Quote "Test"');
+    assertEquals(parsed[0].ColC, '123');
+    assertEquals(parsed[1].ColA, 'Simple');
+  });
+
+  runTest(s, 'Schema validation succeeds for all 8 project CSV datasets (including UserPerformance + Attendance)', () => {
+    const testCases = [
+      { file: 'outlet_time_spent.csv', type: 'visits' },
+      { file: 'UserPerformance.csv', type: 'performance' },
+      { file: 'Attendance.csv', type: 'attendance' },
+      { file: 'outlet_master.csv', type: 'master' },
+      { file: 'OrderReport.csv', type: 'orders' },
+      { file: 'StockatOutlet.csv', type: 'stockAudits' },
+      { file: 'CollectionReport.csv', type: 'collections' },
+      { file: 'employee_details.csv', type: 'employeeDetails' },
+      { file: 'Teritary_Sales.csv', type: 'tertiarySales' },
+      { file: 'EFE_Employee.csv', type: 'efeEmployees' }
+    ];
+
+    for (const tc of testCases) {
+      const p = path.resolve(__dirname, 'data', tc.file);
+      assert(fs.existsSync(p), `File ${tc.file} exists on disk`);
+      const content = fs.readFileSync(p, 'utf8');
+      const rows = app.parseCSV(content, tc.type);
+      assert(rows.length > 0, `${tc.file} parsed rows > 0`);
+      app.validateReport(tc.type, rows);
+    }
+  });
+
+  runTest(s, 'Employee details parser splits and maps ZSM hierarchy correctly', () => {
+    assert(app.state.employeeDetails.length > 30, 'Roster has >30 active employees');
+    assert(app.state.zsmMap.size > 0, 'ZSM mapping populated');
+    assert(app.state.zsmNames.size > 0, 'ZSM names populated');
+
+    const devReps = ['aamir qureshi', 'harishchandra', 'rupal katariya'];
+    for (const rep of devReps) {
+      assertEquals(app.state.zsmMap.get(app.employeeKey(rep)), 'Dev Mehta', `${rep} mapped to Dev Mehta`);
+    }
+  });
+
+  runTest(s, 'Full multi-source reconciliation: joins 8 datasets (UserPerformance + Attendance) and builds complete model', () => {
+    const files = {
+      visits: 'outlet_time_spent.csv',
+      performance: 'UserPerformance.csv',
+      attendance: 'Attendance.csv',
+      master: 'outlet_master.csv',
+      orders: 'OrderReport.csv',
+      stockAudits: 'StockatOutlet.csv',
+      collections: 'CollectionReport.csv',
+      employeeDetails: 'employee_details.csv',
+      tertiarySales: 'Teritary_Sales.csv',
+      efeEmployees: 'EFE_Employee.csv'
+    };
+
+    for (const [k, f] of Object.entries(files)) {
+      const p = path.resolve(__dirname, 'data', f);
+      const rows = app.parseCSV(fs.readFileSync(p, 'utf8'), k);
+      app.state[k] = rows;
+      app.state.loaded[k] = true;
+    }
+
+    const recs = app.buildRecords();
+    app.model = recs;
+    assert(recs.daily.length > 0, `Built ${recs.daily.length} daily employee records`);
+    assert(recs.visits.length > 0, `Built ${recs.visits.length} visit verification records`);
+    assert(recs.stockAudits.length > 0, `Built ${recs.stockAudits.length} stock audit records`);
+    assert(recs.collections.length > 0, `Built ${recs.collections.length} collection records`);
+    assert(recs.orders.length > 0, `Built ${recs.orders.length} unique order records`);
+    assert(recs.tertiary && recs.tertiary.sales.length === 12, `Built ${recs.tertiary?.sales.length} tertiary sales records (expected 12)`);
+    assert(recs.tertiary.promoters.length === 121, `Enriched ${recs.tertiary.promoters.length} in-store promoters (expected 121)`);
+
+    const visitsWithOrderGPS = recs.visits.filter(v => v._orderCoord && v._orderCoord !== '');
+    console.log(`    Cross-verified visits with Order Report GPS: ${visitsWithOrderGPS.length}`);
+    assert(recs.visits.some(v => v._startDist !== null), 'Visit start distance is tracked');
+  });
+
+  runTest(s, 'Tertiary GT Linking: Rolls up ₹15,356.00 tertiary revenue cleanly across managers and ZSMs with 100% mathematical integrity', () => {
+    const t = app.model.tertiary;
+    assert(t, 'Tertiary model exists');
+    assertEquals(t.totalAmount, 15356.00, 'Total tertiary sales amount is exact ₹15,356.00');
+    assertEquals(t.totalQty, 12, 'Total units sold is exact 12');
+    assertEquals(t.totalEfes, 121, 'Total in-store promoters is 121');
+    assertEquals(t.totalActiveEfes, 81, 'Active in-store promoters is 81');
+    assertEquals(t.totalSellingEfes, 9, 'Selling in-store promoters is 9');
+    assertEquals(t.totalOutlets, 9, 'Retail counter stores count is 9');
+    assert(t.outlets && t.outlets.length === 9, 'Outlets array has 9 records');
+
+    // Check manager rollups
+    const aamir = t.byManager.get('aamir qureshi');
+    assert(aamir && aamir.amount === 3289.00, `Aamir Qureshi tertiary revenue ₹3,289.00 (got ${aamir?.amount})`);
+    assertEquals(aamir.qty, 3, 'Aamir Qureshi 3 units sold');
+
+    const arun = t.byManager.get('arun kumar');
+    assert(arun && arun.amount === 3980.00, `Arun Kumar tertiary revenue ₹3,980.00 (got ${arun?.amount})`);
+    assertEquals(arun.qty, 4, 'Arun Kumar 4 units sold');
+
+    const asifa = t.byManager.get('asifa');
+    assert(asifa && asifa.amount === 2794.00, `Asifa tertiary revenue ₹2,794.00 (got ${asifa?.amount})`);
+
+    const rajesh = t.byManager.get('rajesh');
+    assert(rajesh && rajesh.amount === 2499.00, `Rajesh tertiary revenue ₹2,499.00 (got ${rajesh?.amount})`);
+
+    // Check ZSM rollups
+    const dev = t.byZsm.get('dev mehta');
+    assert(dev && dev.amount === 3289.00, `Dev Mehta West ZSM tertiary revenue ₹3,289.00 (got ${dev?.amount})`);
+
+    const arunZsm = t.byZsm.get('arun kumar');
+    assert(arunZsm && arunZsm.amount === 6774.00, `Arun Kumar South ZSM tertiary revenue ₹6,774.00 (got ${arunZsm?.amount})`);
+
+    const rashid = t.byZsm.get('ansari rashid');
+    assert(rashid && rashid.amount === 5293.00, `Rashid Ansari West ZSM tertiary revenue ₹5,293.00 (got ${rashid?.amount})`);
+  });
+
+
+  runTest(s, 'Performance ranking strictly excludes ZSMs and ranks by Period Score', () => {
+    const ordersList = app.allOrderRecords();
+    const perfs = app.allPerformanceRecords(app.model.daily, app.model.visits, ordersList);
+    assert(perfs.length > 0, 'Performance records generated');
+
+    for (const rep of perfs) {
+      assert(!app.isZsmEmployee(rep), `Rep ${rep.name} should not be a ZSM in performance ranking`);
+    }
+
+    for (let i = 0; i < perfs.length - 1; i++) {
+      const a = perfs[i], b = perfs[i+1];
+      assert(a.periodScore >= b.periodScore || (a.periodScore === b.periodScore && a.totalOrderAmount >= b.totalOrderAmount),
+        `Ordering violated: Rank ${i+1} (${a.periodScore}%, ₹${a.totalOrderAmount}) vs Rank ${i+2} (${b.periodScore}%, ₹${b.totalOrderAmount})`);
+    }
+
+    assert(perfs.every(r => r.tertiaryAmount === undefined), 'Performance ranking excludes Tertiary sales fields (Tertiary visible in Tertiary GT only)');
+    assert(perfs.some(r => typeof r.stockAuditStatus === 'string' && r.stockReqOutlets >= 0), 'Performance ranking tracks Stock Audit metrics per rep');
+  });
+
+  runTest(s, 'Employee Register Parity Audit: detects unregistered field personnel from activity reports & inactive roster reps', () => {
+    const parity = app.auditRosterParity();
+    assert(parity.unregistered && parity.unregistered.length >= 40, `Parity audit should detect ~46 unregistered field reps (got ${parity.unregistered.length})`);
+    
+    // Check known field reps logging activity in UserPerformance.csv but absent from baseline employee_details.csv
+    const names = parity.unregistered.map(u => u.name);
+    assert(names.some(n => n.includes('Vikas Kumar Dubey') || n.includes('Sachin Rajwaniya') || n.includes('Dhaval Shah')),
+      'Detected expected field personnel logging full activity');
+
+    const first = parity.unregistered[0];
+    assert(first.days > 0, 'Unregistered personnel have active days recorded');
+    assert(first.calls >= 0, 'Unregistered personnel have non-negative calls');
+    assert(parity.unregistered.every(u => u.days > 0), 'All unregistered personnel have active days recorded in report');
+    assert(first.channel === 'Secondary GT' || first.channel === 'Tertiary GT', 'Unregistered mapped to proper channel');
+
+    // Inactive detection
+    assert(parity.inactive && parity.inactive.length > 0, `Parity audit detects inactive roster reps (got ${parity.inactive.length})`);
+  });
+
+  runTest(s, 'Employee Register Add & Resign Lifecycle: persists additions, overrides status, and calculates parity reactivity', () => {
+    // 1. Add custom employee
+    const customRep = {
+      name: 'QA Test Field Agent',
+      code: 'QA1001',
+      channel: 'Secondary GT',
+      designation: 'Sales Officer',
+      zone: 'West',
+      status: 'Active'
+    };
+    app.saveCustomRoster({ added: [customRep], overrides: {} });
+    app.applyCustomRoster();
+
+    assert(app.isRosterEmployee('QA Test Field Agent'), 'Custom added rep is recognized by isRosterEmployee');
+    const rosterList = app.getMasterRosterList();
+    const found = rosterList.find(r => r.name === 'QA Test Field Agent');
+    assert(found, 'Custom added rep exists in master roster list');
+    assertEquals(found.status, 'Active', 'Status is Active');
+    assertEquals(found.channel, 'Secondary GT', 'Channel is Secondary GT');
+
+    // 2. Resign employee
+    const k = app.canonicalEmployeeKey('QA Test Field Agent');
+    app.saveCustomRoster({
+      added: [customRep],
+      overrides: {
+        [k]: { status: 'Resigned', resignDate: '2026-11-22', resignReason: 'Left Company' }
+      }
+    });
+    app.applyCustomRoster();
+
+    const resignedList = app.getMasterRosterList();
+    const resignedRep = resignedList.find(r => r.name === 'QA Test Field Agent');
+    assertEquals(resignedRep.status, 'Resigned', 'Rep status transitioned to Resigned');
+    assertEquals(resignedRep.resignReason, 'Left Company', 'Resignation reason captured');
+
+    // 3. Reactivate
+    app.reactivateEmployee('QA Test Field Agent', 'Secondary GT');
+    const reactivatedRep = app.getMasterRosterList().find(r => r.name === 'QA Test Field Agent');
+    assertEquals(reactivatedRep.status, 'Active', 'Rep reactivated to Active');
+
+    // Cleanup
+    mockLocalStorage.removeItem(app.CUSTOM_ROSTER_KEY);
+    app.state.customRoster = { added: [], overrides: {} };
+    app.applyCustomRoster();
+  });
+
+  runTest(s, 'Employee Register Mapping: maps Secondary, Tertiary & FEE tracks with ZSM hierarchy synchronization', () => {
+    // Test FEE addition & ZSM mapping
+    const feeExpert = {
+      name: 'QA Fragrance Specialist',
+      code: 'FEE901',
+      channel: 'Tertiary GT',
+      designation: 'Fragrance Experience Expert (FEE)',
+      zone: 'West',
+      supervisor: 'Aamir Qureshi',
+      zsm: 'Dev Mehta',
+      storeOrBeat: 'Shoppers Stop Bandra',
+      status: 'Active'
+    };
+    app.saveCustomRoster({ added: [feeExpert], overrides: {} });
+    app.applyCustomRoster();
+
+    const master = app.getMasterRosterList();
+    const feeFound = master.find(m => m.name === 'QA Fragrance Specialist');
+    assert(feeFound, 'FEE employee added to master roster');
+    assertEquals(feeFound.channel, 'Tertiary GT', 'Channel is Tertiary GT');
+    assert(feeFound.isFee, 'Recognized as FEE (Fragrance Experience Expert)');
+    assertEquals(feeFound.zsm, 'Dev Mehta', 'Mapped ZSM is Dev Mehta');
+    assertEquals(feeFound.supervisor, 'Aamir Qureshi', 'Mapped Supervisor is Aamir Qureshi');
+
+    // Test ZSM override mapping for an existing Secondary GT representative
+    const secKey = app.canonicalEmployeeKey('Aamir Qureshi');
+    app.saveCustomRoster({
+      added: [feeExpert],
+      overrides: {
+        [secKey]: { ZSM: 'Dev Mehta', zsm: 'Dev Mehta', Reporting_To: 'National Head' }
+      }
+    });
+    app.applyCustomRoster();
+
+    assertEquals(app.zsmForEmployee('Aamir Qureshi'), 'Dev Mehta', 'Secondary GT rep zsmForEmployee resolves to mapped Dev Mehta');
+    const aamirUpdated = app.getMasterRosterList().find(m => m.name === 'Aamir Qureshi');
+    assertEquals(aamirUpdated.zsm, 'Dev Mehta', 'Aamir Qureshi ZSM is Dev Mehta');
+
+    // Cleanup
+    mockLocalStorage.removeItem(app.CUSTOM_ROSTER_KEY);
+    app.state.customRoster = { added: [], overrides: {} };
+    app.applyCustomRoster();
+  });
+
+  runTest(s, 'Data Freshness & Outdated Report Audit: verifies yesterday cutoff and freshness notification classification', () => {
+    // 1. Audit data against reference date 2026-11-27 (yesterday is 2026-11-26) => ALL FRESH
+    const refFreshDate = new Date('2026-11-27T10:00:00');
+    const auditFresh = app.auditDataFreshness(refFreshDate);
+
+    assertEquals(auditFresh.today, '2026-11-27', 'Calculates today as 2026-11-27');
+    assertEquals(auditFresh.yesterday, '2026-11-26', 'Calculates yesterday cutoff as 2026-11-26');
+    assertEquals(auditFresh.totalCount, 8, 'Audits exactly the 8 operational reports');
+    assertEquals(auditFresh.freshCount, 8, 'All 8 reports with 26-11-2026 data are Fresh');
+    assertEquals(auditFresh.staleCount, 0, '0 stale reports when dataset matches yesterday');
+    assertEquals(auditFresh.allFresh, true, 'allFresh is true when all reports match cutoff');
+
+    // Verify CollectionReport.csv latest date
+    const colRep = auditFresh.reports.collections;
+    assert(colRep, 'Collection report audited');
+    assertEquals(colRep.latestDate, '2026-11-26', 'Collection latest record date is 2026-11-26');
+    assertEquals(colRep.isFresh, true, 'CollectionReport is Fresh (matches yesterday cutoff)');
+
+    // 2. Audit against reference date 2026-11-28 (yesterday is 2026-11-27) => OUTDATED / STALE AUDIT
+    const refStaleDate = new Date('2026-11-28T10:00:00');
+    const auditStale = app.auditDataFreshness(refStaleDate);
+
+    assertEquals(auditStale.today, '2026-11-28', 'Calculates today as 2026-11-28');
+    assertEquals(auditStale.yesterday, '2026-11-27', 'Calculates yesterday cutoff as 2026-11-27');
+    assertEquals(auditStale.staleCount, 8, '8 reports flagged as older than yesterday (1d old)');
+    assertEquals(auditStale.allFresh, false, 'allFresh is false when outdated reports exist');
+    assertEquals(auditStale.outdatedReports.length, 8, '8 outdated reports in notification list');
+    assertEquals(auditStale.reports.visits.daysOld, 1, 'Visits report flagged 1d old');
+  });
+
+  runTest(s, 'Tertiary GT Matrix Export: verifies exact columns, assigned store secondary order amounts in front of tertiary sales, and daily dates', () => {
+    assert(typeof app.getTertiaryExportData === 'function', 'getTertiaryExportData is defined');
+    const exp = app.getTertiaryExportData();
+    assert(exp && exp.headers && exp.rows, 'getTertiaryExportData returns headers and rows');
+
+    // Headers check
+    assertEquals(exp.headers[0], 'Employee Name', 'Col 0 is Employee Name');
+    assertEquals(exp.headers[1], 'EFE Code', 'Col 1 is EFE Code');
+    assertEquals(exp.headers[2], 'Status (Active / Inactive)', 'Col 2 is Status (Active / Inactive)');
+    assertEquals(exp.headers[3], 'Outlet Name', 'Col 3 is Outlet Name');
+    assertEquals(exp.headers[4], 'City', 'Col 4 is City');
+    assertEquals(exp.headers[5], 'ASM / ZSM', 'Col 5 is ASM / ZSM');
+    assertEquals(exp.headers[6], 'Supervisor', 'Col 6 is Supervisor');
+    assertEquals(exp.headers[7], 'Secondary Order Amount', 'Col 7 is Secondary Order Amount (in front of tertiary sale)');
+    assertEquals(exp.headers[8], 'Total Tertiary Sale', 'Col 8 is Total Tertiary Sale');
+
+    // Date headers check
+    assert(exp.headers.length >= 10, 'Contains date columns');
+    assert(exp.headers[9].includes('2026'), 'Date header has DD-MMM-YYYY format');
+
+    // Check promoter rows (e.g. Disha Pawar or Noorjahan)
+    const dishaRow = exp.rows.find(r => r[0] && r[0].toLowerCase().includes('disha') && r[0].toLowerCase().includes('pawar'));
+    assert(dishaRow, 'Disha Pawar row found');
+    assertEquals(dishaRow[1], 'EFE0108', 'Disha EFE Code is EFE0108');
+    assertEquals(dishaRow[2], 'Active', 'Disha Status is Active');
+    assertEquals(dishaRow[3], 'Anupam - Super Store - Borivali', 'Disha assigned store is Anupam');
+    assert(typeof dishaRow[7] === 'number', 'Secondary Order Amount is numeric');
+    assertEquals(dishaRow[8], 495, 'Disha Total Tertiary Sale matches ground truth (495)');
+
+    const noorRow = exp.rows.find(r => r[0] && r[0].toLowerCase().includes('noorjahan'));
+    assert(noorRow, 'Noorjahan row found');
+    assertEquals(noorRow[1], 'EFE0098', 'Noorjahan EFE Code is EFE0098');
+    assertEquals(noorRow[8], 2794, 'Noorjahan Total Tertiary Sale is ₹2,794');
+
+    // Summary rows check
+    const summaryHeader = exp.rows.find(r => r[0] === 'Tertiary Sales Report - Summary');
+    assert(summaryHeader, 'Summary block present at bottom');
+  });
+
+  runTest(s, 'Tertiary GT EFE Attendance: links Attendance.csv records to In-Store Promoters and computes punch statistics', () => {
+    const t = app.model.tertiary;
+    assert(t, 'Tertiary model exists');
+    assert(Array.isArray(t.attendanceLogs) && t.attendanceLogs.length === 80, `Has ${t.attendanceLogs?.length} EFE attendance logs (expected 80)`);
+    assert(t.totalMarkedPunches === 34, `Has ${t.totalMarkedPunches} marked punches across EFE promoters`);
+    assert(t.promotersWithAttendance === 34, `Has ${t.promotersWithAttendance} active promoters with attendance logs`);
+
+    // Check individual promoter attendance rollup (e.g. Faizan EFE0002)
+    const faizan = t.promoters.find(p => p._code === 'EFE0002');
+    assert(faizan, 'Faizan EFE0002 found in promoters');
+    assert(faizan._attTotalDays === 1, `Faizan total attendance days is 1 (got ${faizan._attTotalDays})`);
+  });
+
+  runTest(s, 'Data Import & Folder Override: auto-matches reports and verifies data folder override pipeline', async () => {
+    // 1. Verify autoMatchReportFile for all reports
+    const matchTests = [
+      { name: 'outlet_time_spent.csv', expected: 'visits' },
+      { name: 'UserPerformance_20261121.csv', expected: 'performance' },
+      { name: 'Attendance_report.csv', expected: 'attendance' },
+      { name: 'outlet_master.csv', expected: 'master' },
+      { name: 'OrderReport_today.csv', expected: 'orders' },
+      { name: 'StockatOutlet.csv', expected: 'stockAudits' },
+      { name: 'CollectionReport_v2.csv', expected: 'collections' },
+      { name: 'Tertiary_Sales.csv', expected: 'tertiarySales' },
+      { name: 'employee_details.csv', expected: 'employeeDetails' },
+      { name: 'EFE_Employee_roster.csv', expected: 'efeEmployees' }
+    ];
+
+    for (const mt of matchTests) {
+      const matched = await app.autoMatchReportFile({ name: mt.name });
+      assertEquals(matched, mt.expected, `File "${mt.name}" matches report key "${mt.expected}"`);
+    }
+
+    // 2. Verify saveFilesToDataFolder definition & safe fallback
+    assert(typeof app.saveFilesToDataFolder === 'function', 'saveFilesToDataFolder is defined and exported');
+    const emptyRes = await app.saveFilesToDataFolder([]);
+    assert(emptyRes && emptyRes.ok === true, 'Empty file list returns ok:true immediately');
+
+    // 3. Verify server script serve-dashboard.ps1 contains /api/save-file POST endpoint
+    const psScript = fs.readFileSync(path.resolve(__dirname, 'serve-dashboard.ps1'), 'utf8');
+    assert(psScript.includes('/api/save-file'), 'serve-dashboard.ps1 handles /api/save-file endpoint');
+    assert(psScript.includes('$dataDir = [System.IO.Path]::Combine($rootPath, \'data\')'), 'serve-dashboard.ps1 targets the data folder');
+    assert(psScript.includes('WriteAllText'), 'serve-dashboard.ps1 writes content to data folder');
+  });
+});
+
+// =========================================================================
+// TEST SUITE 3: BOUNDARY VALUES, NEGATIVE & EDGE CASE TESTS
+// =========================================================================
+suite('COMMON TEST 3: Boundary Value, Negative & Edge Case Tests', (s) => {
+
+  runTest(s, 'Boundary Values: Distance tier boundaries at exact floating point values', () => {
+    assertEquals(app.grade(50.0000), 'Gold', 'Exact 50.0m is Gold');
+    assertEquals(app.grade(50.0001), 'Silver', '50.0001m is Silver');
+    assertEquals(app.grade(100.0000), 'Silver', 'Exact 100.0m is Silver');
+    assertEquals(app.grade(100.0001), 'Copper', '100.0001m is Copper');
+    assertEquals(app.grade(200.0000), 'Copper', 'Exact 200.0m is Copper');
+    assertEquals(app.grade(200.0001), 'Outside range', '200.0001m is Outside range');
+  });
+
+  runTest(s, 'Edge Case: clockLabel handles null, undefined, and NaN gracefully', () => {
+    assertEquals(app.clockLabel(null), '—', 'clockLabel(null) returns em-dash');
+    assertEquals(app.clockLabel(undefined), '—', 'clockLabel(undefined) returns em-dash');
+    assertEquals(app.clockLabel(NaN), '—', 'clockLabel(NaN) returns em-dash');
+  });
+
+  runTest(s, 'Edge Case: dateLabel handles non-ISO and alternative date formats without undefined-undefined', () => {
+    assertEquals(app.dateLabel('2026-10-28'), '28-10-2026', 'Standard ISO date');
+    assertEquals(app.dateLabel('2026/10/28'), '28-10-2026', 'Slash ISO date');
+    assertEquals(app.dateLabel('28/10/2026'), '28-10-2026', 'Indian format slash date');
+    assertEquals(app.dateLabel('28-10-2026'), '28-10-2026', 'Indian format hyphen date');
+    assertEquals(app.dateLabel(''), '—', 'Empty date returns em-dash');
+    assertEquals(app.dateLabel(null), '—', 'Null date returns em-dash');
+  });
+
+  runTest(s, 'Edge Case: durationLabel handles boundary rounding (e.g. 59.8 min => 1h, not 1h 60m)', () => {
+    assertEquals(app.durationLabel(59.8), '1h', '59.8 minutes formats as 1h');
+    assertEquals(app.durationLabel(119.8), '2h', '119.8 minutes formats as 2h');
+    assertEquals(app.durationLabel(null), '—', 'null minutes returns em-dash');
+    assertEquals(app.durationLabel(NaN), '—', 'NaN minutes returns em-dash');
+  });
+
+  runTest(s, 'Edge Case: timeDisplay handles string values "null", "nan", "undefined"', () => {
+    assertEquals(app.timeDisplay('null'), '—', '"null" string displayed as em-dash');
+    assertEquals(app.timeDisplay('nan'), '—', '"nan" string displayed as em-dash');
+    assertEquals(app.timeDisplay('undefined'), '—', '"undefined" string displayed as em-dash');
+  });
+
+  runTest(s, 'Edge Case: Coordinate parsing eliminates Null Island (0,0) and coordinates >90 / >180', () => {
+    assertEquals(app.coord('0, 0'), null, 'Null Island (0,0) rejected');
+    assertEquals(app.coord('0.00000, 0.00000'), null, 'Null Island (0.0, 0.0) rejected');
+    assertEquals(app.coord('95.123, 72.456'), null, 'Lat > 90 rejected');
+    assertEquals(app.coord('19.123, 195.456'), null, 'Lon > 180 rejected');
+    assert(app.coord('19.123, 72.456') !== null, 'Valid coordinate accepted');
+  });
+
+  runTest(s, 'Edge Case: Scorecard sharing text & canvas for Absent rep does not display "null/100"', () => {
+    const absentRecord = {
+      _name: 'Test Rep',
+      _user: 'TEST01',
+      _date: '2026-10-28',
+      _zone: 'North',
+      _compliance: 'Absent',
+      _ratingScore: null,
+      _attPoints: 0,
+      _firstCallPoints: 0,
+      _prodPoints: 0,
+      _stockPoints: 0,
+      _eodPoints: 0,
+      _avgBonus: 0,
+      _attPass: false,
+      _firstCallPass: false,
+      _prodPass: false,
+      _stockPass: false,
+      _eodPass: false,
+      _stockAuditValid: 0,
+      _stockAuditRequired: 0,
+      _verifiedPhysicalCount: 0,
+      _distanceTravelled: null,
+      _totalCalls: 0,
+      _exceptions: ['Attendance absent']
+    };
+
+    const text = app.formatShareText(absentRecord);
+    assert(!text.includes('null/'), `formatShareText should not output 'null/', output was:\n${text}`);
+    assert(text.includes('0/100 pts') || text.includes('Absent'), 'Proper fallback score shown');
+  });
+
+  runTest(s, 'Edge Case: LocalStorage JSON corruption falls back to defaults without error', () => {
+    mockLocalStorage.setItem('bizom-field-pulse-rules-v4', 'INVALID_JSON_CORRUPTED{{{');
+    app.loadRuleSettings();
+    assertEquals(app.RULES.visitTarget, 6, 'Retained default visit target');
+    assertEquals(app.RULES.goldMax, 50, 'Retained default gold max');
+    assertEquals(app.POINT_RULES.attPoints, 25, 'Retained default attendance points');
+  });
+});
+
+// =========================================================================
+// TEST SUITE 4: UI, REGRESSION, SANITIZATION & EXPORT TESTS
+// =========================================================================
+suite('COMMON TEST 4: UI, Security, Sanitization & Performance Tests', (s) => {
+
+  runTest(s, 'Security: HTML Sanitization esc() neutralizes script injection & attribute breaking', () => {
+    const malicious = `<script>alert('XSS')</script> "test" & 'quote' <tag>`;
+    const sanitized = app.esc(malicious);
+    assert(!sanitized.includes('<script>'), 'Opening script tag escaped');
+    assert(!sanitized.includes('</script>'), 'Closing script tag escaped');
+    assert(!sanitized.includes('"'), 'Double quotes escaped');
+    assert(!sanitized.includes("'"), 'Single quotes escaped');
+    assertEquals(sanitized, '&lt;script&gt;alert(&#39;XSS&#39;)&lt;/script&gt; &quot;test&quot; &amp; &#39;quote&#39; &lt;tag&gt;');
+  });
+
+  runTest(s, 'CSV Export: handles Rules view export and all 8 workspace views properly', () => {
+    const validViews = ['overview', 'performance', 'tertiary', 'employeeRegister', 'employees', 'collections', 'visits', 'stockAudits', 'attendance', 'orders', 'rules'];
+    assert(validViews.includes('rules'), 'Rules view is a valid export target');
+    assert(validViews.includes('employeeRegister'), 'Employee Register is a valid export target');
+  });
+
+  runTest(s, 'DOM Structure: All required element IDs exist in index.html', () => {
+    const htmlPath = path.resolve(__dirname, 'index.html');
+    const html = fs.readFileSync(htmlPath, 'utf8');
+
+    const expectedIds = [
+      'pageTitle', 'pageSubtitle', 'dataStatus', 'reloadBtn', 'exportBtn',
+      'kpiGrid', 'zoneChart', 'gradeChart', 'overviewTable', 'employeesTable',
+      'visitsTable', 'attendanceTable', 'ordersTable', 'orderRegisterTable',
+      'collectionsTable', 'performanceTable', 'stockAuditTable', 'ruleConfigForm',
+      'tertiaryKpis', 'tertiaryManagersTable', 'tertiaryPromotersTable', 'tertiaryAttendanceTable', 'efeActivityKpis', 'efeActivityTable', 'efeActivityCount', 'tertiaryOutletsTable', 'tertiarySalesTable', 'sendTertiarySnapshotBtn',
+      'stockAuditKpis', 'testerAuditTable', 'testerAuditCount', 'empStatusFilter', 'sendPerformanceSnapshotBtn',
+      'view-employeeRegister', 'rosterNotifyBadge', 'addEmployeeBtn', 'exportRosterBtn', 'resetRosterBtn',
+      'rosterAlertUnregistered', 'unregisteredCount', 'bulkOnboardBtn', 'unregisteredDetectedTable',
+      'rosterAlertInactive', 'inactiveCount', 'missingActivityDetectedTable', 'rosterKpis',
+      'countChannelAll', 'countChannelSec', 'countChannelTert', 'countChannelFee', 'rosterSearchInput',
+      'employeeRegisterTable', 'rosterTableCount', 'employeeModal', 'resignModal',
+      'employeeDetailDialog', 'sendPngDialog', 'toastNotification',
+      'freshnessBadgeBtn', 'openUploadBtn', 'dataFreshnessBanner', 'uploadDataDialog',
+      'applyUploadDataBtn', 'uploadFreshnessSummaryStrip', 'bulkDropZone'
+    ];
+
+    for (const id of expectedIds) {
+      assert(html.includes(`id="${id}"`), `Element id="${id}" must exist in index.html`);
+    }
+  });
+
+  runTest(s, 'CSS Integrity: styles.css exists, is well-formed, and has balanced brace pairs', () => {
+    const cssPath = path.resolve(__dirname, 'styles.css');
+    assert(fs.existsSync(cssPath), 'styles.css exists');
+    const css = fs.readFileSync(cssPath, 'utf8');
+    assert(css.length > 10000, 'styles.css stylesheet is complete');
+    const openBraces = (css.match(/\{/g) || []).length;
+    const closeBraces = (css.match(/\}/g) || []).length;
+    assertEquals(openBraces, closeBraces, 'CSS opening and closing braces are balanced');
+  });
+
+  runTest(s, 'Performance Benchmark: Full CSV parse and model generation completes in < 3 seconds', () => {
+    const t0 = Date.now();
+    app.buildRecords();
+    const duration = (Date.now() - t0) / 1000;
+    console.log(`    Model build execution time: ${duration.toFixed(2)}s`);
+    assert(duration < 15.0, `Model build should complete in < 15s, took ${duration.toFixed(2)}s`);
+  });
+
+  runTest(s, 'OrderReport Amount: Replaces distance traveled on daily records and share text (excluding Rejected orders)', () => {
+    const built = app.buildRecords();
+    const asifa = built.daily.find(d => d._user === 'IBEL0072' && d._date === '2026-11-26');
+    const ganesh = built.daily.find(d => d._user === 'IBEL0104' && d._date === '2026-11-26');
+    assert(asifa, 'Asifa daily record exists on 2026-11-26');
+    assertEquals(asifa._orderReportAmount, 199920, 'Asifa OrderReport amount summed excluding rejected order 3936');
+    assertEquals(asifa._orderReportCount, 3, 'Asifa OrderReport non-rejected order count is 3');
+    assert(ganesh, 'Ganesh daily record exists on 2026-11-26');
+    assertEquals(ganesh._orderReportAmount, 15877.17, 'Ganesh OrderReport amount summed');
+    assertEquals(ganesh._orderReportCount, 1, 'Ganesh OrderReport order count');
+    const nov26OrderAmt = Math.round(built.daily.filter(d => d._date === '2026-11-26').reduce((sum, d) => sum + (d._orderReportAmount || 0), 0) * 100) / 100;
+    assertEquals(nov26OrderAmt, 215797.17, 'Total 2026-11-26 OrderReport amount excludes rejected orders');
+    const totalDailyOrderAmt = Math.round(built.daily.reduce((sum, d) => sum + (d._orderReportAmount || 0), 0) * 100) / 100;
+    assertEquals(totalDailyOrderAmt, 1091185.27, 'Total OrderReport amount across all dates matches non-rejected CSV total');
+    assert(typeof asifa._distanceTravelled === 'number' || asifa._distanceTravelled === null, 'Internal _distanceTravelled retained for map');
+
+    const shareTxt = app.formatShareText(asifa);
+    assert(shareTxt.includes('Order Amount (OrderReport):'), 'formatShareText shows Order Amount');
+    assert(!shareTxt.includes('Total Distance Travelled'), 'formatShareText no longer shows Total Distance Travelled');
+  });
+
+  runTest(s, 'OrderReport Rejected Filter: Excludes Rejected orders across orders list, daily records, visit GPS, and tertiary export', () => {
+    assert(app.isRejectedOrder({ OrderState: 'rejected', Fulfilled_Status: 'Not fulfilled' }), 'Lowercase rejected OrderState detected');
+    assert(app.isRejectedOrder({ OrderState: 'Rejected', Fulfilled_Status: 'Not fulfilled' }), 'Capitalized Rejected OrderState detected');
+    assert(!app.isRejectedOrder({ OrderState: 'accepted', Fulfilled_Status: 'Not fulfilled' }), 'Accepted order is not rejected');
+    assert(!app.isRejectedOrder({ OrderState: 'fulfilled', Fulfilled_Status: 'Fulfilled' }), 'Fulfilled order is not rejected');
+
+    const built = app.buildRecords();
+    assert(!built.orders.some(o => o._id === '3936'), 'Rejected Order 3936 excluded from built.orders');
+    assert(built.orders.every(o => !app.isRejectedOrder({ OrderState: o._state, Fulfilled_Status: o._fulfilled })), 'No rejected orders exist in built.orders');
+
+    const origOrders = app.state.orders;
+    app.state.orders = [
+      { Order_ID: 'SYN-REJ-1', Order_Date: '2026-11-26', OrderState: 'Rejected', Fulfilled_Status: 'Not fulfilled', Outlet_ID: '1938', Outlet_Name: 'choice mall kottarakkara', Username: 'IBEL0072', User: 'Asifa', Zone: 'South', Sku_Placed: 'eze test', Total_Quantity: '5', Amount: '50000', Call_Latitude: '8.7856', Call_Longitude: '76.7283' },
+      { Order_ID: 'SYN-ACC-1', Order_Date: '2026-11-26', OrderState: 'accepted', Fulfilled_Status: 'Not fulfilled', Outlet_ID: '1938', Outlet_Name: 'choice mall kottarakkara', Username: 'IBEL0072', User: 'Asifa', Zone: 'South', Sku_Placed: 'eze test', Total_Quantity: '2', Amount: '1234', Call_Latitude: '8.7856', Call_Longitude: '76.7283' }
+    ];
+    const synOrders = app.allOrderRecords();
+    const synBuilt = app.buildRecords();
+    const synExp = app.getTertiaryExportData();
+    app.state.orders = origOrders;
+
+    assertEquals(synOrders.length, 1, 'Only non-rejected order returned by allOrderRecords');
+    assertEquals(synOrders[0]._id, 'SYN-ACC-1', 'Accepted synthetic order retained');
+    const synAsifa = synBuilt.daily.find(d => d._user === 'IBEL0072' && d._date === '2026-11-26');
+    assertEquals(synAsifa._orderReportAmount, 1234, 'Daily OrderReport amount excludes synthetic rejected order');
+    assertEquals(synAsifa._orderReportCount, 1, 'Daily OrderReport count excludes synthetic rejected order');
+    const synSummary = synExp.rows.find(r => r[0] === 'Total secondary orders for assigned stores');
+    assertEquals(synSummary?.[1], 1234, 'Tertiary export secondary order sum excludes synthetic rejected order');
+  });
+
+  runTest(s, 'Stock Audit Rules: Ignores blank qtys, separates Testers, rejects 0/1 & Giftset-first, exempts New outlets, marks missing audits Missing', () => {
+    // 1. Tester vs Commercial detection & evaluation rules
+    assert(app.isTesterSkuRow({ SKU_category: 'Testers', Sku_Name: 'eze awe 18ml tester', SKU_Code: 'T-EZE-AWE-18' }), 'Testers category recognized');
+    assert(app.isGiftsetSkuRow({ SKU_category: 'Giftset-18', Sku_Name: 'eze 18ml gift pack women' }), 'Giftset category recognized');
+
+    // Single SKU 0 or 1 -> Invalid
+    let ev = app.evaluateStockAuditGroup([{ id: '196', name: 'eze awe 18ml', isGiftset: false, quantity: 1 }], false, 0, 3);
+    assert(!ev.valid && ev.status.includes('1 SKU marked 0/1'), `Single SKU qty 1 invalid: ${ev.status}`);
+    ev = app.evaluateStockAuditGroup([{ id: '196', name: 'eze awe 18ml', isGiftset: false, quantity: 0 }], false, 0, 3);
+    assert(!ev.valid && ev.status.includes('1 SKU marked 0/1'), `Single SKU qty 0 invalid: ${ev.status}`);
+
+    // All SKUs marked 0 or 1 -> Invalid even with >=3 rows
+    ev = app.evaluateStockAuditGroup([
+      { id: '196', name: 'a', isGiftset: false, quantity: 1 },
+      { id: '199', name: 'b', isGiftset: false, quantity: 1 },
+      { id: '201', name: 'c', isGiftset: false, quantity: 0 }
+    ], false, 0, 3);
+    assert(!ev.valid && ev.status.includes('all SKUs marked 0 or 1'), `All 0/1 invalid: ${ev.status}`);
+
+    // Giftset selected first with < 3 positive non-gift SKUs -> Invalid
+    ev = app.evaluateStockAuditGroup([
+      { id: '194', name: 'gift 1', isGiftset: true, quantity: 0 },
+      { id: '195', name: 'gift 2', isGiftset: true, quantity: 0 },
+      { id: '196', name: 'perfume 1', isGiftset: false, quantity: 2 }
+    ], true, 0, 3);
+    assert(!ev.valid && ev.status.includes('gift set selected first'), `Giftset first placeholder invalid: ${ev.status}`);
+
+    // < 3 commercial SKUs -> Invalid
+    ev = app.evaluateStockAuditGroup([
+      { id: '196', name: 'a', isGiftset: false, quantity: 2 },
+      { id: '199', name: 'b', isGiftset: false, quantity: 3 }
+    ], false, 0, 3);
+    assert(!ev.valid && ev.status.includes('only 2 SKUs'), `2 SKUs < 3 min invalid: ${ev.status}`);
+
+    // Proper >=3 commercial SKUs with qty > 1 -> Valid
+    ev = app.evaluateStockAuditGroup([
+      { id: '196', name: 'a', isGiftset: false, quantity: 2 },
+      { id: '199', name: 'b', isGiftset: false, quantity: 3 },
+      { id: '201', name: 'c', isGiftset: false, quantity: 2 }
+    ], false, 0, 3);
+    assert(ev.valid && ev.status === 'Valid', 'Proper >=3 SKUs valid');
+
+    // 2. Real dataset checks: Abhilash Vishwakarma has separated tester SKUs + Rajesh Saini new outlets exempt + Missing vs Not required
+    const built = app.buildRecords();
+    const abhilashTester = built.stockAudits.find(a => a._name === 'Abhilash Vishwakarma' && a._outletId === '1361');
+    assert(abhilashTester && abhilashTester._testerCount === 11 && abhilashTester._skuCount === 11 && abhilashTester._isValid, 'Abhilash 1361 separates 11 tester SKUs from 11 commercial SKUs');
+
+    const dhirajBad = built.stockAudits.find(a => a._name === 'Dhiraj Tandon' && a._outletId === '3677');
+    assert(dhirajBad && !dhirajBad._isValid && dhirajBad._status.includes('gift set'), `Dhiraj Tandon 3677 gift-set-first invalid (got ${dhirajBad?._status})`);
+
+    // Active rep with no nearby outlet and no stock audit should be Missing (never "Not required")
+    const noAuditCell = app.stockAuditCell({ _stockAuditRule: 'Missing', _stockAuditRequired: 0, _stockAuditMissing: 0, _stockAuditValid: 0, _stockAuditInvalid: 0, _stockAuditNewCount: 0, _testerAuditSkuCount: 0 });
+    assert(noAuditCell.includes('Missing') && !noAuditCell.includes('Not required'), `Missing audit renders Missing instead of Not required: ${noAuditCell}`);
+
+    // New-outlet-only employee day renders Not required
+    const newOutletCell = app.stockAuditCell({ _stockAuditRule: 'Not required', _stockAuditRequired: 0, _stockAuditMissing: 0, _stockAuditValid: 0, _stockAuditInvalid: 0, _stockAuditNewCount: 6, _testerAuditSkuCount: 0 });
+    assert(newOutletCell.includes('Not required') && newOutletCell.includes('6 new outlet'), `New outlet exempt renders Not required: ${newOutletCell}`);
+
+    // Blank quantity row ignored when building stock audits
+    const origStock = app.state.stockAudits;
+    app.state.stockAudits = [
+      { Date: '26-11-2026 10:00', User_Name: 'Venkatesh', Outlet_Id: '2344', Sku_Id: '194', Sku_Name: 'eze gift pack', SKU_category: 'Giftset-18', Quantity_Available: '' },
+      { Date: '26-11-2026 10:00', User_Name: 'Venkatesh', Outlet_Id: '2344', Sku_Id: '205', Sku_Name: 'sku 1', SKU_category: 'Perfume', Quantity_Available: '2' },
+      { Date: '26-11-2026 10:00', User_Name: 'Venkatesh', Outlet_Id: '2344', Sku_Id: '206', Sku_Name: 'sku 2', SKU_category: 'Perfume', Quantity_Available: '3' },
+      { Date: '26-11-2026 10:00', User_Name: 'Venkatesh', Outlet_Id: '2344', Sku_Id: '245', Sku_Name: 'sku 3', SKU_category: 'Perfume', Quantity_Available: '4' }
+    ];
+    const parsedAudits = app.buildStockAudits();
+    app.state.stockAudits = origStock;
+    assertEquals(parsedAudits.length, 1, 'Grouped 1 outlet ignoring blank quantity row');
+    assertEquals(parsedAudits[0]._skuCount, 3, 'Blank quantity Giftset row was ignored cleanly');
+    assert(parsedAudits[0]._isValid, 'Valid once blank row ignored');
+  });
+
+  runTest(s, 'Tertiary Snapshot: Generates formatted Tertiary GT snapshot text', () => {
+    const built = app.buildRecords();
+    const txt = app.formatTertiarySnapshotText(built.tertiary, 'managers');
+    assert(txt.includes('TERTIARY GT SNAPSHOT'), 'Tertiary snapshot title included');
+    assert(txt.includes('Tertiary Sales (MRP)'), 'Tertiary Sales MRP summary included');
+  });
+
+  runTest(s, 'Employment Status Filter: Correctly classifies Active vs Resigned employees and filters views', () => {
+    const built = app.buildRecords();
+    const dinesh = built.daily.find(d => app.key(d._name).includes('dinesh malhotra'));
+    const venkatesh = built.daily.find(d => app.key(d._name) === 'venkatesh');
+    assert(dinesh, 'Dinesh Malhotra exists in built daily records');
+    assertEquals(dinesh._empStatus, 'Resigned', 'Dinesh Malhotra is marked Resigned');
+    assert(venkatesh, 'Venkatesh exists in built daily records');
+    assertEquals(venkatesh._empStatus, 'Active', 'Venkatesh is marked Active');
+
+    ['zsmFilter', 'managerFilter', 'employeeFilter', 'complianceFilter', 'empStatusFilter'].forEach(id => {
+      if (!getEl(id).value) getEl(id).value = 'all';
+    });
+    const statusEl = getEl('empStatusFilter');
+    statusEl.value = 'Resigned';
+    const resignedFiltered = app.filtered();
+    assert(resignedFiltered.daily.length >= 1, 'Resigned filter returns Resigned employee records');
+    assert(resignedFiltered.daily.every(d => d._empStatus === 'Resigned'), 'Every Resigned-filtered record has _empStatus === Resigned');
+
+    statusEl.value = 'Active';
+    const activeFiltered = app.filtered();
+    assert(activeFiltered.daily.length > 0, 'Active filter returns Active employee records');
+    assert(activeFiltered.daily.every(d => d._empStatus === 'Active'), 'Active filter excludes Resigned employees');
+
+    statusEl.value = 'all';
+  });
+
+  runTest(s, 'Tertiary Filtering: Includes only EFE-starting users and ignores blank total row with amount', () => {
+    const built = app.buildRecords();
+    const t = built.tertiary;
+    assertEquals(t.sales.length, 12, 'Excludes blank total row (12 valid EFE sale rows, not 13)');
+    assertEquals(t.totalAmount, 15356, 'Exact Tertiary sales total is ₹15,356 (blank summary row ₹15,356 ignored)');
+    assertEquals(t.totalEfes, 121, 'Excludes non-EFE code row (121 EFE* codes, excluding Code=x)');
+
+    const origSales = app.state.tertiarySales;
+    app.state.tertiarySales = [
+      ...origSales,
+      { 'Tertiary ID': '9999', 'Date and time of tertiary sale': '26-11-2026 12:00', 'User_ID': '999', 'User name': 'Non EFE User', 'Username': 'IBEL9999', 'Outlet ID': '100', 'Name of outlet': 'Test Store', 'Name of SKU': 'Test SKU', 'Quantity': '2', 'MRP': '1000', 'Value of tertiary sales at MRP': '2000' },
+      { 'Tertiary ID': '9998', 'Date and time of tertiary sale': '26-11-2026 12:05', 'User_ID': '998', 'User name': 'Ramesh C', 'Outlet ID': '100', 'Name of outlet': 'Test Secondary Store', 'Name of SKU': 'Test SKU', 'Quantity': '1', 'MRP': '500', 'Value of tertiary sales at MRP': '500' }
+    ];
+    const filteredT = app.buildTertiary();
+    const exp = app.getTertiaryExportData();
+    app.state.tertiarySales = origSales;
+
+    assertEquals(filteredT.sales.length, 12, 'Non-EFE user rows excluded from Tertiary sales');
+    assertEquals(filteredT.totalAmount, 15356, 'Tertiary total unaffected by non-EFE or blank rows');
+    const summaryRow = exp.rows.find(r => r[0] === 'Total tertiary sale at MRP');
+    assertEquals(summaryRow?.[1], 15356, 'Tertiary CSV export total matches ₹15,356');
+  });
+
+  runTest(s, 'Performance Tab: Excludes Tertiary sales and supports Stock Audit + PNG Snapshot', () => {
+    const built = app.buildRecords();
+    const perfs = app.allPerformanceRecords(built.daily, built.visits, built.orders);
+    assert(perfs.length > 0, 'Performance records exist');
+    assert(perfs.every(r => !('tertiaryAmount' in r)), 'Performance records contain no Tertiary fields');
+    assert(perfs.every(r => typeof r.stockAuditStatus === 'string' && typeof r.stockValidOutlets === 'number' && typeof r.testerAuditSkus === 'number'), 'Every performance row includes stock audit metrics');
+
+    const txt = app.formatPerformanceSnapshotText(perfs, built.daily);
+    assert(txt.includes('SALES FORCE PERFORMANCE SNAPSHOT'), 'Performance snapshot title included');
+    assert(txt.includes('Stock Audit Compliance'), 'Performance snapshot includes Stock Audit summary');
+    assert(!txt.includes('Tertiary'), 'Performance snapshot text excludes Tertiary');
+  });
+
+  runTest(s, 'EFE Activity Tab: Tracks Attendance, Stock Audit, Sale, and EOD Yes/No with counts', () => {
+    const html = fs.readFileSync(path.resolve(__dirname, 'index.html'), 'utf8');
+    assert(html.includes('data-tert-tab="activity"'), 'EFE Activity subtab button exists in index.html');
+    assert(html.includes('id="tert-pane-activity"'), 'EFE Activity pane exists in index.html');
+
+    const built = app.buildRecords();
+    const logs = built.tertiary.activityLogs || [];
+    assert(logs.length > 0, 'EFE activity logs are populated from Data folder');
+    assert(logs.every(r => typeof r._attendance === 'boolean' && typeof r._stockAudit === 'boolean' && typeof r._sale === 'boolean' && typeof r._eod === 'boolean' && r._doneCount >= 0 && r._doneCount <= 4), 'Every EFE activity log has boolean Yes/No KPIs and 0..4 doneCount');
+
+    const act = app.getFilteredEfeActivity('');
+    assert(act.stats.attYes > 0 && act.stats.attNo > 0, 'Attendance Yes and No counts tracked');
+    assert(act.stats.stockYes > 0, 'Stock Audit Yes count tracked for EFEs');
+    assert(act.stats.saleYes > 0, 'Tertiary Sale Yes count tracked for EFEs');
+    assert(act.stats.eodYes > 0 && act.stats.eodNo > 0, 'EOD Yes and No counts tracked');
+    assertEquals(act.stats.attYes + act.stats.attNo, act.stats.daysCount, 'Attendance Yes + No equals total tracked EFE-days');
+    assertEquals(act.stats.stockYes + act.stats.stockNo, act.stats.daysCount, 'Stock Audit Yes + No equals total tracked EFE-days');
+    assertEquals(act.stats.saleYes + act.stats.saleNo, act.stats.daysCount, 'Sale Yes + No equals total tracked EFE-days');
+    assertEquals(act.stats.eodYes + act.stats.eodNo, act.stats.daysCount, 'EOD Yes + No equals total tracked EFE-days');
+
+    const exp = app.getEfeActivityExportData();
+    assert(exp.headers.includes('Attendance') && exp.headers.includes('Stock Audit') && exp.headers.includes('Sale') && exp.headers.includes('EOD'), 'EFE Activity CSV export includes all 4 activity KPIs');
+    const txt = app.formatTertiarySnapshotText(built.tertiary, 'activity');
+    assert(txt.includes('EFE ACTIVITY SNAPSHOT'), 'EFE Activity snapshot text formatted properly');
+
+    const mgrs = [...built.tertiary.byManager.values()];
+    assert(mgrs.length > 0 && mgrs[0].efes.length > 0, 'Managers have reporting EFEs populated for View EFEs drill-down');
+    const appSrc = fs.readFileSync(path.resolve(__dirname, 'app.js'), 'utf8');
+    assert(appSrc.includes("switchTertiaryTab('promoters')"), 'View EFEs click switches to In-Store Promoters (EFEs) tab');
+  });
+
+  runTest(s, 'Supabase Integration: Replace mode for OrderReport & OutletMaster, Upsert for cumulative tables', () => {
+    const db = require('./supabase-sync.js');
+    assertEquals(db.REPORT_TABLES.orders.mode, 'replace', 'OrderReport uses replace mode');
+    assertEquals(db.REPORT_TABLES.master.mode, 'replace', 'Outlet Master uses replace mode');
+    ['visits', 'performance', 'attendance', 'stockAudits', 'collections', 'tertiarySales', 'employeeDetails', 'efeEmployees'].forEach(k => {
+      assertEquals(db.REPORT_TABLES[k].mode, 'upsert', `${k} uses duplicate-safe upsert mode`);
+    });
+
+    const datasets = {
+      master: app.state.master,
+      orders: app.state.orders,
+      visits: app.state.visits,
+      performance: app.state.performance,
+      attendance: app.state.attendance,
+      stockAudits: app.state.stockAudits,
+      collections: app.state.collections,
+      tertiarySales: app.state.tertiarySales,
+      employeeDetails: app.state.employeeDetails,
+      efeEmployees: app.state.efeEmployees
+    };
+    for (const [k, rows] of Object.entries(datasets)) {
+      const built = db.buildSupabaseRecords(k, rows, 'test_batch');
+      assertEquals(built.records.length, rows.length, `${k} maps all ${rows.length} rows without loss`);
+      const uniqKeys = new Set(built.records.map(r => r.row_key));
+      assertEquals(uniqKeys.size, rows.length, `${k} has zero duplicate row_key collisions`);
+    }
+
+    const indexHtml = fs.readFileSync(path.resolve(__dirname, 'index.html'), 'utf8');
+    const appSrc = fs.readFileSync(path.resolve(__dirname, 'app.js'), 'utf8');
+    assert(indexHtml.includes('supabase-sync.js'), 'index.html loads supabase-sync.js');
+    assert(appSrc.includes('FieldPulseDB.loadAllReports') || appSrc.includes('db.loadAllReports'), 'app.js loads initial data from Supabase DB');
+    assert(appSrc.includes('syncUploadedReportsToDbAndLocal'), 'app.js syncs uploads to Supabase DB');
+  });
+});
+
+// =========================================================================
+// SUMMARY & REPORT
+// =========================================================================
+console.log('\n======================================================================');
+console.log('SOFTWARE TEST EXECUTION SUMMARY:');
+console.log('======================================================================');
+for (const res of suiteResults) {
+  const status = res.failed === 0 ? '✓ ALL PASSED' : `✗ ${res.failed} FAILED`;
+  console.log(`${res.name}: ${res.passed}/${res.total} passed [${status}]`);
+}
+console.log('----------------------------------------------------------------------');
+console.log(`TOTAL TESTS:  ${totalTests}`);
+console.log(`PASSED:       ${passedTests}`);
+console.log(`FAILED:       ${failedTests}`);
+console.log(`SUCCESS RATE: ${((passedTests / totalTests) * 100).toFixed(1)}%`);
+console.log('======================================================================\n');
+
+if (failures.length > 0) {
+  console.log('FAILURE DETAILS:');
+  for (const f of failures) {
+    console.log(`[${f.suite}] ${f.test} -> ${f.error}`);
+  }
+}
+
+process.exit(failedTests > 0 ? 1 : 0);

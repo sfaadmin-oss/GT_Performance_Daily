@@ -1,0 +1,768 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Bizom Field Compliance | EZE</title>
+  <link rel="stylesheet" href="styles.css?v=20261124layout1">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand"><div class="brand-mark">E</div><div><strong>FIELD PULSE</strong><span>BIZOM COMPLIANCE</span></div></div>
+      <div class="side-label">SECONDARY GT (FIELD FORCE)</div>
+      <button class="nav-item active" data-view="overview" title="Daily Compliance Overview"><span>▦</span> Overview</button>
+      <button class="nav-item" data-view="performance" title="Sales Force Field Performance"><span>📈</span> Performance</button>
+      <button class="nav-item" data-view="employees" title="Employee Compliance Register"><span>♙</span> Employee compliance</button>
+      <button class="nav-item" data-view="travelRoute" title="Travel Route · Field Map"><span>🗺</span> Travel Route</button>
+      <button class="nav-item" data-view="collections" title="Outlet Payment Collections"><span>💰</span> Collections</button>
+      <button class="nav-item" data-view="visits" title="Outlet Visit Verification Audit"><span>⌖</span> Outlet visit audit</button>
+      <button class="nav-item" data-view="stockAudits" title="Outlet Stock Audits"><span>▦</span> Outlet stock audit</button>
+      <button class="nav-item" data-view="attendance" title="Attendance & EOD Register"><span>◷</span> Attendance & EOD</button>
+      <button class="nav-item" data-view="orders" title="Calls & Order Reconciliation"><span>▤</span> Calls & orders</button>
+      <div class="side-label" style="margin-top: 14px;">TERTIARY GT (IN-STORE RETAIL)</div>
+      <button class="nav-item" data-view="tertiary" style="border-left: 3px solid #8b5cf6;" title="In-Store Promoters & Tertiary Sales"><span>🛍</span> Tertiary GT</button>
+      <div class="side-label" style="margin-top: 14px;">ORGANIZATION &amp; ROSTER</div>
+      <button class="nav-item" data-view="employeeRegister" style="border-left: 3px solid #10b981;" title="Master Employee & Promoter Register"><span>👥</span> Employee Register <span class="badge-notify hidden" id="rosterNotifyBadge">0</span></button>
+      <div class="side-label" style="margin-top: 14px;">SETTINGS</div>
+      <button class="nav-item" data-view="rules" title="Rules Configuration"><span>⚙</span> Rules configuration</button>
+      <div class="sidebar-bottom"><div class="status-dot"></div><div><strong>Local analysis</strong><small>Files stay in this browser</small></div></div>
+    </aside>
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <div class="eyebrow">FIELD OPERATIONS / COMPLIANCE</div>
+          <h1 id="pageTitle">Daily compliance overview</h1>
+          <p id="pageSubtitle">Verify field activity against the agreed operating rules.</p>
+        </div>
+        <div class="top-actions">
+          <button type="button" class="freshness-pill pill-warning hidden" id="freshnessBadgeBtn" title="Review operational data freshness & upload fresh reports">
+            <span class="pill-dot"></span> <span id="freshnessBadgeText">Auditing freshness…</span>
+          </button>
+          <button type="button" class="button button-ghost" id="openUploadBtn">📁 Upload Data</button>
+          <span class="data-status" id="dataStatus" title="Loading report data…">Loading…</span>
+          <button class="button button-ghost" id="reloadBtn">↻ Reload</button>
+          <button class="button button-ghost" id="topbarSendSnapshotBtn">📸 Snapshot</button>
+          <button class="button button-primary" id="exportBtn">↓ Export CSV</button>
+        </div>
+      </header>
+      <div id="dataFreshnessBanner" class="data-freshness-banner warn hidden" role="region" aria-label="Data Freshness Notification">
+        <div class="freshness-banner-content">
+          <span class="freshness-banner-icon">⚠️</span>
+          <div>
+            <strong id="freshnessBannerTitle">Data Freshness Alert: Outdated Reports Detected</strong>
+            <span id="freshnessBannerText">Some operational reports contain data older than yesterday. Only reports with yesterday's or today's activity are fresh.</span>
+          </div>
+        </div>
+        <div class="freshness-banner-actions">
+          <button type="button" class="button button-sm button-primary" id="bannerUploadBtn">📁 Upload Fresh Data</button>
+          <button type="button" class="button button-sm button-ghost" id="bannerDismissBtn">✕ Dismiss</button>
+        </div>
+      </div>
+      <section class="rule-strip">
+        <div class="rule-title">ACTIVE RULES <span>●</span></div>
+        <div class="rule"><b id="ruleVisitTarget"></b><span>verified visits / day</span></div><div class="rule"><b id="ruleProductiveTarget"></b><span>productive calls / day</span></div><div class="rule"><b id="ruleFirstCall"></b><span>first-call target</span></div><div class="rule"><b id="ruleGraceEnd"></b><span>latest grace time</span></div>
+        <div class="grade-legend" id="gradeLegend"></div>
+      </section>
+      <section class="filters panel">
+        <div class="filter-heading"><div><h2>Report filters</h2><p>Apply the same filters across all views.</p></div><button class="text-button" id="resetFilters">Reset filters</button></div>
+        <div class="filter-grid">
+          <div class="date-presets"><span>Quick dates</span><div><button type="button" data-date-preset="yesterday">Yesterday</button><button type="button" data-date-preset="last7">Last 7 days</button><button type="button" data-date-preset="month">This month</button></div></div>
+          <label>Date from <input id="dateFromFilter" type="date"></label>
+          <label>Date to <input id="dateToFilter" type="date"></label>
+          <div class="filter-field"><label for="zoneFilterButton">Zone · select multiple</label><div class="filter-multiselect" id="zoneFilter"><button type="button" id="zoneFilterButton" aria-haspopup="true" aria-expanded="false">All zones ▾</button><div class="filter-options hidden" id="zoneFilterOptions" role="group" aria-label="Filter by zones"></div></div></div>
+          <div class="filter-field"><label for="designationFilterButton">Designation · select multiple</label><div class="filter-multiselect" id="designationFilter"><button type="button" id="designationFilterButton" aria-haspopup="true" aria-expanded="false">All designations ▾</button><div class="filter-options hidden" id="designationFilterOptions" role="group" aria-label="Filter by designations"></div></div></div>
+          <label>ZSM <select id="zsmFilter"><option value="all">All ZSMs</option></select></label>
+          <label>Manager / reporting to <select id="managerFilter"><option value="all">All managers</option></select></label>
+          <label>Employee <select id="employeeFilter"><option value="all">All employees</option></select></label>
+          <label>Search employee <input id="employeeSearchFilter" type="search" placeholder="Employee name or ID…"></label>
+          <label>Search employee / outlet <input id="searchFilter" type="search" placeholder="Name, user ID, outlet…"></label>
+          <label>Overall rating <select id="complianceFilter"><option value="all">All ratings</option><option value="Excellent">Excellent</option><option value="Good">Good</option><option value="Moderate">Moderate</option><option value="Bad">Bad</option><option value="Absent">Absent</option></select></label>
+          <label>Employee status <select id="empStatusFilter"><option value="all">All (Active &amp; Resigned)</option><option value="Active">Active</option><option value="Resigned">Resigned</option></select></label>
+        </div>
+      </section>
+      <div id="uploadPanel" class="panel upload-panel hidden"><div><h2>Load your reports</h2><p>Choose the required reports and Employee Zone Map CSV. Only employees listed in that roster will appear. Attendance, Order, Stock at Outlet, and Collection reports are optional uploads.</p></div><div class="upload-grid"><label>Outlet Time Spent Analysis<input type="file" id="visitFile" accept=".csv,text/csv"></label><label>User Performance Report<input type="file" id="performanceFile" accept=".csv,text/csv"></label><label>Attendance Report (optional)<input type="file" id="attendanceFile" accept=".csv,text/csv"></label><label>Outlet Master Report<input type="file" id="masterFile" accept=".csv,text/csv"></label><label>Employee Zone Map<input type="file" id="employeeDetailsFile" accept=".csv,text/csv"></label><label>Order Report (optional)<input type="file" id="orderFile" accept=".csv,text/csv"></label><label>Stock at Outlet (optional)<input type="file" id="stockAuditFile" accept=".csv,text/csv"></label><label>Collection Report (optional)<input type="file" id="collectionFile" accept=".csv,text/csv"></label><label>Tertiary Sales (optional)<input type="file" id="tertiarySalesFile" accept=".csv,text/csv"></label><label>EFE Employee Roster (optional)<input type="file" id="efeEmployeeFile" accept=".csv,text/csv"></label></div><button class="button button-primary" id="applyUploads">Use selected files &amp; override Data folder</button></div>
+      <section id="view-overview" class="view-section">
+        <div class="kpi-grid" id="kpiGrid"></div>
+        <div class="content-grid two-col">
+          <section class="panel"><div class="panel-head"><div><h2>Compliance by zone</h2><p>Share of employee-days meeting all mandatory checks.</p></div><span class="subtle-tag">Filtered scope</span></div><div id="zoneChart" class="bar-chart"></div></section>
+          <section class="panel"><div class="panel-head"><div><h2>Visit verification mix</h2><p>GPS distance grading across outlet call records.</p></div></div><div id="gradeChart" class="grade-chart"></div><div id="gradeNotes" class="chart-note"></div></section>
+        </div>
+        <section class="panel"><div class="panel-head"><div><h2>Employee daily compliance</h2><p>One row per employee per date. Select a row or use View details to inspect that employee-day.</p></div><div><button class="text-button" data-goto="performance" style="margin-right:12px;color:#2f67e8;font-weight:700">📈 View team performance →</button><button class="text-button" data-goto="collections" style="margin-right:12px;color:#10b981;font-weight:700">💰 View collections register →</button><button class="text-button" data-goto="employees">View all employees →</button></div></div><div class="table-wrap"><table id="overviewTable"></table></div></section>
+      </section>
+      <section id="view-rules" class="view-section hidden"><section class="panel"><div class="panel-head"><div><h2>Rules configuration</h2><p>Adjust point weights, daily rating cutoffs, performance period thresholds, and field operating targets. All settings save to this browser and immediately recalculate scores.</p></div><span class="subtle-tag">SRA rule settings</span></div><div id="ruleConfigForm"></div><div class="rating-guide"><h3>Operational Rating & Compliance Guide</h3><p><b>Configurable 100-Point Daily Scorecard</b>: Points are awarded when each core field requirement is met. You can adjust the points assigned to each pillar above:</p><ul><li><b>Attendance Points (Default 25 pts)</b>: Awarded if attendance is marked by the configured target / grace time (e.g. 10:35 AM).</li><li><b>First Call Points (Default 25 pts)</b>: Awarded if the first customer interaction occurs by the grace time (e.g. 11:30 AM).</li><li><b>Productive Call Points (Default 25 pts)</b>: Awarded if the representative achieves at least the required productive calls (≥1 order).</li><li><b>Stock Audit Points (Default 10 pts)</b>: Awarded when visited existing outlets have a proper stock audit (at least 3–4 non-tester SKUs with valid non-blank quantities; single-SKU 0/1, all 0/1, or gift-set-first placeholders are invalid). Newly created outlets are exempt (Not required); skipped audits are marked Missing. Tester SKUs are tracked in a separate Tester Audit.</li><li><b>End of Day (EOD) Report (Default 10 pts)</b>: Awarded if the EOD summary report is submitted.</li><li><b>Consistency / Avg Bonus (Default 5 pts)</b>: Proportional bonus awarded based on average compliance across the 5 core parameters.</li></ul><p><b>Daily Rating Tiers</b>: Evaluates single-day execution. Excellent (100% + min productive calls), Good (≥75%), Moderate (50%–74%), Bad (&lt;50%), and Absent (unmarked attendance or missing first call).</p><p><b>Performance Tab Period Scoring & Ranking</b>: Aggregates consistency across all days in the filtered window. Unexcused absent days earn 0 points. Reps with attendance below the absent cutoff (default 25%) are classified as Absent. Higher tiers: Excellent (≥70%), Good (≥55%), Moderate (≥40%), Bad (&lt;40%).</p><p><b>Visit Verification & Proximity</b>: Calls within Silver distance (≤100m) at start call or order placement are confirmed physical visits. Repeated calls at the same outlet within the duplicate window (30m) are flagged for review.</p></div></section></section>
+      <section id="view-performance" class="view-section hidden">
+        <div class="kpi-grid" id="performanceKpis"></div>
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Non-ZSM Field Performance & Working Window Analysis</h2>
+              <p>Aggregated team metrics across active days: average attendance, first and last call timings, field working window, productivity rate, and newly onboarded outlets per sales representative (excludes ZSMs).</p>
+            </div>
+            <div class="panel-head-actions">
+              <button type="button" class="button button-primary" id="sendPerformanceSnapshotBtn">📸 Snapshot (PNG)</button>
+              <span id="performanceCount" class="subtle-tag"></span>
+            </div>
+          </div>
+          <div class="table-wrap"><table id="performanceTable"></table></div>
+        </section>
+      </section>
+      <section id="view-tertiary" class="view-section hidden">
+        <div class="tertiary-hero-banner panel">
+          <div class="tertiary-hero-content">
+            <div class="eyebrow" style="color: #a855f7;">TERTIARY GT · IN-STORE BEAUTY PROMOTERS (EFE) & RETAIL COUNTERS</div>
+            <h2>In-Store Promoter Intelligence & Counter Sell-Out Portal</h2>
+            <p>Direct consumer sell-out (B2C), promoter attendance, store counter deployment, and field manager supervision.</p>
+          </div>
+          <div class="tertiary-hero-actions">
+            <button type="button" class="button button-ghost" id="sendTertiarySnapshotBtn">📸 Snapshot (PNG)</button>
+            <button type="button" class="button button-primary" id="exportTertiaryBtn">↓ Export Tertiary CSV</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="tertiaryKpis"></div>
+
+        <div class="tertiary-subnav-panel panel">
+          <div class="subtab-bar">
+            <button type="button" class="subtab-btn active" data-tert-tab="managers">👥 Field Supervision & ASMs</button>
+            <button type="button" class="subtab-btn" data-tert-tab="promoters">💄 In-Store Promoters (EFEs)</button>
+            <button type="button" class="subtab-btn" data-tert-tab="attendance">📅 Promoter Attendance</button>
+            <button type="button" class="subtab-btn" data-tert-tab="activity">✅ EFE Activity</button>
+            <button type="button" class="subtab-btn" data-tert-tab="outlets">🏬 Retail Counter Stores</button>
+            <button type="button" class="subtab-btn" data-tert-tab="sales">🧾 Counter Sales Log</button>
+          </div>
+        </div>
+
+        <div id="tert-pane-managers" class="tert-pane">
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Field Management & Supervisor Supervision</h2>
+                <p>Promoter allocation, selling strike rate, and counter retail sell-out rolled up to field managers and ZSMs.</p>
+              </div>
+              <div class="panel-head-actions">
+                <span id="tertiaryManagerCount" class="subtle-tag"></span>
+              </div>
+            </div>
+            <div class="table-wrap"><table id="tertiaryManagersTable"></table></div>
+          </section>
+        </div>
+
+        <div id="tert-pane-promoters" class="tert-pane hidden">
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>In-Store Beauty Promoter (EFE) Register</h2>
+                <p>Individual promoter store deployment, city, supervisor, selling status, units, and tertiary revenue.</p>
+              </div>
+              <div class="panel-head-actions">
+                <div class="filter-pills" id="promoterStatusFilters">
+                  <button type="button" class="pill-filter active" data-promoter-filter="all">All Promoters</button>
+                  <button type="button" class="pill-filter" data-promoter-filter="active">Active Duty</button>
+                  <button type="button" class="pill-filter" data-promoter-filter="selling">Selling Only</button>
+                  <button type="button" class="pill-filter" data-promoter-filter="attended">Attended Only</button>
+                  <button type="button" class="pill-filter" data-promoter-filter="inactive">Inactive</button>
+                </div>
+                <span id="tertiaryPromoterCount" class="subtle-tag"></span>
+              </div>
+            </div>
+            <div class="table-wrap"><table id="tertiaryPromotersTable"></table></div>
+          </section>
+        </div>
+
+        <div id="tert-pane-attendance" class="tert-pane hidden">
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>In-Store Promoter (EFE) Daily Attendance Register</h2>
+                <p>Daily punch-in timestamps, attendance status, GPS locations, and working window from field attendance records.</p>
+              </div>
+              <div class="panel-head-actions">
+                <div class="filter-pills" id="promoterAttStatusFilters">
+                  <button type="button" class="pill-filter active" data-promoter-att-filter="all">All Logs</button>
+                  <button type="button" class="pill-filter" data-promoter-att-filter="marked">Marked Only</button>
+                  <button type="button" class="pill-filter" data-promoter-att-filter="present">Full Day</button>
+                  <button type="button" class="pill-filter" data-promoter-att-filter="halfday">Halfday</button>
+                  <button type="button" class="pill-filter" data-promoter-att-filter="early">Early Coming</button>
+                  <button type="button" class="pill-filter" data-promoter-att-filter="absent">Not Marked</button>
+                </div>
+                <span id="tertiaryAttendanceCount" class="subtle-tag"></span>
+              </div>
+            </div>
+            <div class="table-wrap"><table id="tertiaryAttendanceTable"></table></div>
+          </section>
+        </div>
+
+        <div id="tert-pane-activity" class="tert-pane hidden">
+          <div class="kpi-grid" id="efeActivityKpis"></div>
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>EFE Activity Compliance &amp; Yes/No Tracking</h2>
+                <p>Yes/No tracking &amp; execution counts across Attendance, Stock Audit, Tertiary Sale, and EOD per EFE from loaded Data reports.</p>
+              </div>
+              <div class="panel-head-actions">
+                <div class="filter-pills" id="efeActivityModeToggle">
+                  <button type="button" class="pill-filter active" data-efe-act-mode="summary">📊 Promoter Count Summary</button>
+                  <button type="button" class="pill-filter" data-efe-act-mode="daily">📅 Daily Yes / No Log</button>
+                </div>
+                <div class="filter-pills" id="efeActivityStatusFilters">
+                  <button type="button" class="pill-filter active" data-efe-act-filter="all">All</button>
+                  <button type="button" class="pill-filter" data-efe-act-filter="att-yes">Attendance: Yes</button>
+                  <button type="button" class="pill-filter" data-efe-act-filter="att-no">Attendance: No</button>
+                  <button type="button" class="pill-filter" data-efe-act-filter="stock-yes">Stock Audit: Yes</button>
+                  <button type="button" class="pill-filter" data-efe-act-filter="sale-yes">Sale: Yes</button>
+                  <button type="button" class="pill-filter" data-efe-act-filter="eod-yes">EOD: Yes</button>
+                  <button type="button" class="pill-filter" data-efe-act-filter="eod-no">EOD: No</button>
+                  <button type="button" class="pill-filter" data-efe-act-filter="full-4">All 4 Done (4/4)</button>
+                </div>
+                <span id="efeActivityCount" class="subtle-tag"></span>
+              </div>
+            </div>
+            <div class="table-wrap"><table id="efeActivityTable"></table></div>
+          </section>
+        </div>
+
+        <div id="tert-pane-outlets" class="tert-pane hidden">
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Retail Counter Outlets (EFE Stores)</h2>
+                <p>In-store beauty counters, shopping malls, store categories, deployed EFEs, and counter sales performance.</p>
+              </div>
+              <div class="panel-head-actions">
+                <span id="tertiaryOutletCount" class="subtle-tag"></span>
+              </div>
+            </div>
+            <div class="table-wrap"><table id="tertiaryOutletsTable"></table></div>
+          </section>
+        </div>
+
+        <div id="tert-pane-sales" class="tert-pane hidden">
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Tertiary Counter Sell-Out Register</h2>
+                <p>Detailed B2C consumer transaction lines with store counter, product brand, SKU, quantity, and MRP value.</p>
+              </div>
+              <div class="panel-head-actions">
+                <span id="tertiarySalesCount" class="subtle-tag"></span>
+              </div>
+            </div>
+            <div class="table-wrap"><table id="tertiarySalesTable"></table></div>
+          </section>
+        </div>
+      </section>
+      <section id="view-employeeRegister" class="view-section hidden">
+        <div class="roster-hero-banner panel">
+          <div class="roster-hero-content">
+            <div class="eyebrow" style="color: #34d399;">ORGANIZATION &amp; WORKFORCE DIRECTORY</div>
+            <h2>Master Employee &amp; Promoter Register</h2>
+            <p>Unified workforce directory across Secondary GT (Field Force) &amp; Tertiary GT (In-Store Promoters). Add new employees, record resignations, and resolve missing report personnel.</p>
+          </div>
+          <div class="roster-hero-actions">
+            <button type="button" class="button button-primary" id="addEmployeeBtn">+ Add New Employee</button>
+            <button type="button" class="button button-ghost" id="exportRosterBtn">↓ Export Roster CSV</button>
+            <button type="button" class="button button-ghost" id="resetRosterBtn" title="Reset custom additions and resignations back to bundled CSV files">↺ Reset Defaults</button>
+          </div>
+        </div>
+
+        <div id="rosterAlertUnregistered" class="roster-alert-banner alert-warn hidden">
+          <div class="alert-header">
+            <div class="alert-icon">🚨</div>
+            <div class="alert-title-wrap">
+              <div class="alert-title">Parity Alert: <span id="unregisteredCount">0</span> Field Personnel Detected in Activity Reports But Missing From Roster</div>
+              <p class="alert-desc">These representatives are recording visits, calls, or sales in raw field reports, but are currently excluded from dashboard calculations because they are not listed in the active employee register. Onboard them below to activate their scorecards and metrics.</p>
+            </div>
+            <div class="alert-actions">
+              <button type="button" class="button button-primary" id="bulkOnboardBtn" style="background:#059669;font-size:12px;padding:6px 14px;">⚡ Bulk Onboard All (<span id="bulkOnboardCount">0</span>)</button>
+            </div>
+          </div>
+          <div class="table-wrap alert-table-wrap">
+            <table id="unregisteredDetectedTable"></table>
+          </div>
+        </div>
+
+        <div id="rosterAlertInactive" class="roster-alert-banner alert-info hidden">
+          <div class="alert-header">
+            <div class="alert-icon">ℹ️</div>
+            <div class="alert-title-wrap">
+              <div class="alert-title">Activity Alert: <span id="inactiveCount">0</span> Active Roster Employees with Zero Recorded Field Activity</div>
+              <p class="alert-desc">These personnel are marked 'Active' in the master roster, but have logged 0 calls, 0 attendance, and 0 orders during this reporting period.</p>
+            </div>
+            <div class="alert-actions">
+              <button type="button" class="text-button" id="toggleInactiveBtn" style="font-weight:700;">Show inactive personnel ▾</button>
+            </div>
+          </div>
+          <div id="inactiveDrawer" class="table-wrap alert-table-wrap hidden">
+            <table id="missingActivityDetectedTable"></table>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="rosterKpis"></div>
+
+        <div class="roster-subnav-panel panel">
+          <div class="channel-filter-tabs">
+            <button type="button" class="channel-tab-btn active" data-channel-tab="all">👥 All Personnel (<span id="countChannelAll">0</span>)</button>
+            <button type="button" class="channel-tab-btn" data-channel-tab="secondary">👔 Secondary GT · Field Force (<span id="countChannelSec">0</span>)</button>
+            <button type="button" class="channel-tab-btn" data-channel-tab="tertiary">💄 Tertiary GT · In-Store Promoters (<span id="countChannelTert">0</span>)</button>
+            <button type="button" class="channel-tab-btn" data-channel-tab="fee">✨ FEE · Fragrance Experts (<span id="countChannelFee">0</span>)</button>
+          </div>
+          <div class="roster-filter-actions">
+            <div class="filter-pills" id="rosterStatusFilterPills">
+              <button type="button" class="pill-filter active" data-status-filter="all">All Statuses</button>
+              <button type="button" class="pill-filter" data-status-filter="Active">Active Only</button>
+              <button type="button" class="pill-filter" data-status-filter="Resigned">Resigned Only</button>
+              <button type="button" class="pill-filter" data-status-filter="missingZsm" title="Show personnel with unmapped or missing ZSM">⚠️ Missing ZSM</button>
+            </div>
+            <div class="roster-search-box">
+              <input type="search" id="rosterSearchInput" placeholder="Search by name, code/ID, supervisor, store, city, or zone…">
+            </div>
+          </div>
+        </div>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Master Personnel Directory</h2>
+              <p>Unified roster of sales officers, area sales managers, and in-store beauty promoters across all channels and territories.</p>
+            </div>
+            <div class="panel-head-actions">
+              <span id="rosterTableCount" class="subtle-tag"></span>
+            </div>
+          </div>
+          <div class="table-wrap"><table id="employeeRegisterTable"></table></div>
+        </section>
+      </section>
+      <section id="view-employees" class="view-section hidden"><section class="panel"><div class="panel-head"><div><h2>Employee compliance register</h2><p>Visit = unique outlet with call GPS within 100 m of registered outlet coordinates (from Outlet Master or the same visit file). Confirmed physical visits count toward the 6-visit target; farther calls are labeled distance-inferred phone calls; visited existing outlets require a valid stock audit (≥3 non-tester SKUs; new outlets exempt). Select any row or use Details for the full employee-day.</p></div><div class="panel-head-actions"><button type="button" class="button button-primary" id="sendRegisterSnapshotBtn">📸 Send Snapshot (PNG) ▾</button><span id="employeeCount" class="subtle-tag"></span></div></div><div class="table-wrap"><table id="employeesTable"></table></div></section></section>
+      <section id="view-visits" class="view-section hidden"><section class="panel"><div class="panel-head"><div><h2>Outlet visit verification</h2><p>Cross-verifies start-call coordinates (from Outlet Time Spent) and order call coordinates (from Order Report) against registered outlet coordinates. Calls within 100 m are confirmed physical visits; farther calls (>100 m) are classified as telephonic calls and excluded from physical targets.</p></div><span id="visitCount" class="subtle-tag"></span></div><div class="table-wrap"><table id="visitsTable"></table></div></section></section>
+      <section id="view-stockAudits" class="view-section hidden"><div id="stockAuditKpis" class="kpi-grid"></div><section class="panel"><div class="panel-head"><div><h2>Outlet stock audit (Commercial SKUs)</h2><p>One grouped row per employee, date, and outlet (ignoring blank rows). Existing visited outlets require at least 3–4 non-tester SKUs with valid non-blank quantities (single-SKU 0/1, all 0/1, or gift-set-first placeholders are invalid). Newly created outlets are exempt (Not required); skipped audits are marked Missing.</p></div><span id="stockAuditCount" class="subtle-tag"></span></div><div class="table-wrap"><table id="stockAuditTable"></table></div></section><section class="panel"><div class="panel-head"><div><h2>Separate Tester Audits</h2><p>Outlet-level tester availability audits (SKU category Testers / T- codes), tracked independently from commercial stock audits.</p></div><span id="testerAuditCount" class="subtle-tag"></span></div><div class="table-wrap"><table id="testerAuditTable"></table></div></section></section>
+      <section id="view-attendance" class="view-section hidden"><section class="panel"><div class="panel-head"><div><h2>Attendance & EOD register</h2><p>Attendance, first/last call, location fields and end-of-day reporting.</p></div></div><div class="table-wrap"><table id="attendanceTable"></table></div></section></section>
+      <section id="view-orders" class="view-section hidden"><div id="ordersKpis" class="kpi-grid"></div><section class="panel"><div class="panel-head"><div><h2>Order report register</h2><p>One row per unique order (excluding Rejected orders). SKU rows are grouped under their order ID, and order value sums the Amount field across those lines.</p></div><span id="orderCount" class="subtle-tag"></span></div><div class="table-wrap"><table id="orderRegisterTable"></table></div></section><section class="panel"><div class="panel-head"><div><h2>Call & order reconciliation</h2><p>Reported daily performance metrics alongside order evidence from the order report.</p></div></div><div class="table-wrap"><table id="ordersTable"></table></div></section></section>
+      <section id="view-collections" class="view-section hidden"><div id="collectionsKpis" class="kpi-grid"></div><section class="panel"><div class="panel-head"><div><h2>Outlet collection register</h2><p>Outlet-wise payment collections, receipts, modes, invoices, and employee recoveries.</p></div><span id="collectionCount" class="subtle-tag"></span></div><div class="table-wrap"><table id="collectionsTable"></table></div></section></section>
+      <section id="view-travelRoute" class="view-section hidden">
+        <section class="panel tr-header-panel">
+          <div class="tr-toolbar">
+            <div class="tr-controls-left">
+              <label class="tr-field">Employee <select id="trEmployeeSelect"></select></label>
+              <label class="tr-field">For Date
+                <div class="tr-date-row">
+                  <button type="button" class="button button-ghost tr-step-btn" id="trPrevDayBtn" title="Previous available date">‹</button>
+                  <select id="trDateSelect"></select>
+                  <button type="button" class="button button-ghost tr-step-btn" id="trNextDayBtn" title="Next available date">›</button>
+                  <button type="button" class="button button-primary tr-update-btn" id="trUpdateBtn">Update</button>
+                </div>
+              </label>
+            </div>
+            <div class="tr-controls-right">
+              <button type="button" class="button button-ghost" id="trOpenMissingEditorBtn">✎ Missing Data</button>
+              <button type="button" class="button button-primary" id="trPlayBtn">▶ Play Tour</button>
+            </div>
+          </div>
+          <div class="tr-summary-legend">
+            <div id="trSummaryStats" class="tr-summary-stats"></div>
+            <div id="trLegend" class="tr-legend"></div>
+          </div>
+          <div id="trMissingBanner" class="tr-missing-banner hidden"></div>
+          <div id="trMissingEditor" class="tr-missing-editor hidden"></div>
+        </section>
+        <section class="panel tr-map-panel">
+          <div class="tr-map-topbar">
+            <div class="tr-scope-group">
+              <span>Map View:</span>
+              <button type="button" class="tr-chip" id="trScopeRoute">Fit Route</button>
+              <button type="button" class="tr-chip" id="trScopeDistrict">District / City</button>
+              <button type="button" class="tr-chip" id="trScopeState">State View</button>
+              <button type="button" class="tr-chip" id="trScopeIndia">All India</button>
+              <select id="trStateJumpSelect" class="tr-state-jump" aria-label="Jump to an Indian state"><option value="">Jump to Indian State…</option></select>
+            </div>
+            <div class="tr-layer-group">
+              <label class="tr-tile-toggle" title="Snap blue route lines along the closest real driving streets instead of straight air lines"><input type="checkbox" data-tr-layer="roadRoute" checked> 🛣 Follow Streets</label>
+              <label class="tr-tile-toggle" title="Show OpenStreetMap street map tiles underneath the route (falls back to Offline India Map when offline)"><input type="checkbox" data-tr-layer="streetTiles" checked> Street Tiles</label>
+              <label><input type="checkbox" data-tr-layer="states" checked> States</label>
+              <label><input type="checkbox" data-tr-layer="districts" checked> Districts</label>
+              <label><input type="checkbox" data-tr-layer="cities" checked> Cities</label>
+              <label><input type="checkbox" data-tr-layer="rivers" checked> Rivers</label>
+              <label><input type="checkbox" data-tr-layer="highways" checked> Roads</label>
+              <label><input type="checkbox" data-tr-layer="outlets" checked> Outlets</label>
+              <label><input type="checkbox" data-tr-layer="labels" checked> Stop Names</label>
+            </div>
+          </div>
+          <div class="tr-route-meta-bar">
+            <span id="trRouteModePill" class="tr-route-pill hidden"></span>
+            <button type="button" class="tr-chip hidden" id="trResetViasBtn">↺ Reset Moved Lines</button>
+          </div>
+          <div id="trPickBanner" class="tr-pick-banner hidden"></div>
+          <div class="tr-map-viewport" id="trMapViewport">
+            <div class="tr-zoom-stack" aria-label="Map zoom controls">
+              <button type="button" id="trZoomIn" title="Zoom in">+</button>
+              <button type="button" id="trZoomOut" title="Zoom out">−</button>
+              <button type="button" id="trZoomFit" title="Fit to route">⌖</button>
+              <button type="button" id="trZoomIndia" title="View all India">IN</button>
+            </div>
+            <div class="tr-compass" aria-hidden="true" title="True North">
+              <svg viewBox="0 0 40 40" width="38" height="38">
+                <circle cx="20" cy="20" r="18" fill="rgba(255,255,255,0.92)" stroke="#cbd5e1" stroke-width="1.2"/>
+                <polygon points="20,6 23.5,20 20,17.5 16.5,20" fill="#dc2626"/>
+                <polygon points="20,34 23.5,20 20,22.5 16.5,20" fill="#64748b"/>
+                <text x="20" y="13" text-anchor="middle" font-size="7" font-weight="800" fill="#991b1b">N</text>
+              </svg>
+            </div>
+            <svg id="trMapSvg" class="tr-map-svg" role="img" aria-label="Interactive offline Indian travel route map"></svg>
+            <div id="trMapPopup" class="tr-map-popup hidden" role="dialog" aria-label="Selected stop details"></div>
+            <div class="tr-minimap-wrap" id="trMiniMapWrap" title="India Locator — click anywhere to jump">
+              <svg id="trMiniMapSvg" class="tr-minimap-svg" width="132" height="148"></svg>
+            </div>
+            <div class="tr-map-statusbar">
+              <span id="trCursorGeo">Hover over map to inspect Indian State, District, City &amp; WGS84 coordinates</span>
+              <div id="trScaleBar" class="tr-scale-bar"></div>
+            </div>
+          </div>
+          <div id="trScrubberBar" class="tr-scrubber-bar hidden">
+            <div class="tr-scrubber-btns">
+              <button type="button" class="tr-chip" id="trStepPrevStop">◀ Prev Stop</button>
+              <button type="button" class="tr-chip" id="trStepNextStop">Next Stop ▶</button>
+            </div>
+            <input type="range" id="trScrubberSlider" class="tr-scrubber-slider" min="1" max="1" value="1" aria-label="Step through employee route stops">
+            <span id="trScrubberLabel" class="tr-scrubber-label"></span>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Chronological Tour Itinerary (Attendance → Outlets → EOD)</h2>
+              <p>Connected legs calculated with Haversine spherical distance and forward compass bearing. Click any stop to locate it on the map.</p>
+            </div>
+            <span class="subtle-tag">Web Mercator · Offline India Map</span>
+          </div>
+          <div class="table-wrap"><table id="trItineraryTable"></table></div>
+        </section>
+      </section>
+      <footer class="footer"><span>FIELD PULSE · Bizom compliance workspace</span><span>GPS proximity is not proof of outlet entry. Review approvals are recorded outside this dashboard.</span></footer>
+    </main>
+  </div>
+  <dialog id="employeeDetailDialog" class="employee-detail-dialog" aria-labelledby="employeeDetailTitle" aria-describedby="employeeDetailSummary"><div class="employee-detail-shell"><header class="employee-detail-header"><div><div class="eyebrow">EMPLOYEE DAY DETAIL</div><h2 id="employeeDetailTitle">Employee details</h2><p id="employeeDetailSummary"></p></div><div class="detail-header-actions"><button type="button" class="button button-ghost" id="detailTravelRouteBtn">🗺 Travel Route</button><button type="button" class="button button-primary" id="detailSharePngBtn">📸 Send as PNG</button><button type="button" class="detail-close" id="employeeDetailClose" aria-label="Close employee details">×</button></div></header><div id="employeeDetailContent" class="employee-detail-content"></div></div></dialog>
+  <dialog id="sendPngDialog" class="send-png-dialog" aria-labelledby="sendPngTitle"><div class="send-png-shell"><header class="send-png-header"><div><div class="eyebrow">COMPLIANCE SCORECARD SHARE</div><h2 id="sendPngTitle">Send Compliance Card as PNG</h2><p id="sendPngSubtitle" class="muted"></p></div><button type="button" class="detail-close" id="sendPngClose" aria-label="Close dialog">×</button></header><div class="send-png-body"><div class="send-png-preview-card"><canvas id="sendPngCanvas" style="display:none;"></canvas><img id="sendPngPreviewImg" alt="Compliance Card Preview" class="send-png-preview-img"></div><div class="send-png-options"><button type="button" class="send-option-btn send-btn-whatsapp" id="sendWhatsAppBtn"><span class="send-opt-icon">💬</span><div class="send-opt-text"><strong>Send via WhatsApp</strong><span>Download PNG card and open WhatsApp with pre-filled summary</span></div><span class="send-opt-arrow">→</span></button><button type="button" class="send-option-btn send-btn-mail" id="sendMailBtn"><span class="send-opt-icon">✉️</span><div class="send-opt-text"><strong>Send via Mail (Email)</strong><span>Download PNG card and open default email client with summary</span></div><span class="send-opt-arrow">→</span></button><button type="button" class="send-option-btn send-btn-download" id="downloadPngOnlyBtn"><span class="send-opt-icon">📥</span><div class="send-opt-text"><strong>Download PNG Image</strong><span>Save 1100×700 high-res compliance scorecard directly to disk</span></div><span class="send-opt-arrow">↓</span></button></div></div></div></dialog>
+  <dialog id="employeeModal" class="modal-dialog" aria-labelledby="employeeModalTitle">
+    <div class="modal-shell">
+      <header class="modal-head">
+        <div>
+          <div class="eyebrow" style="color: #10b981;">ROSTER RECORD</div>
+          <h2 id="employeeModalTitle">Add New Employee</h2>
+        </div>
+        <button type="button" class="detail-close" id="employeeModalClose" aria-label="Close dialog">×</button>
+      </header>
+      <form id="employeeForm" class="modal-form">
+        <input type="hidden" id="empFormEditKey">
+        <div class="form-grid">
+          <label>Full Name * <input type="text" id="empFormName" required placeholder="e.g. Rahul Sharma"></label>
+          <label>Employee Code / Bizom User ID <input type="text" id="empFormCode" placeholder="e.g. BZ1042 / rsharma"></label>
+          <label>Channel / Track *
+            <select id="empFormChannel" required>
+              <option value="Secondary GT">Secondary GT (Field Force: SO / ASE / ASM)</option>
+              <option value="Tertiary GT">Tertiary GT (In-Store Beauty Advisor / EFE)</option>
+              <option value="Tertiary GT - FEE">Tertiary GT (Fragrance Experience Expert / FEE)</option>
+            </select>
+          </label>
+          <label>Designation / Role
+            <input type="text" id="empFormDesignation" placeholder="e.g. Sales Officer / Fragrance Experience Expert" list="designationPresets">
+            <datalist id="designationPresets">
+              <option value="Sales Officer">
+              <option value="Sr. Sales Officer">
+              <option value="Sales Executive">
+              <option value="Area Sales Executive">
+              <option value="Area Sales Manager">
+              <option value="Fragrance Experience Expert (FEE)">
+              <option value="Beauty Advisor (EFE)">
+              <option value="Beauty Promoter Supervisor (BPS)">
+              <option value="In-Store Promoter">
+              <option value="Zonal Sales Manager (ZSM)">
+            </datalist>
+          </label>
+          <label>Zone
+            <select id="empFormZone">
+              <option value="East">East</option>
+              <option value="West">West</option>
+              <option value="North">North</option>
+              <option value="South">South</option>
+              <option value="Central">Central</option>
+            </select>
+          </label>
+          <label>State &amp; City <input type="text" id="empFormLocation" placeholder="e.g. Maharashtra, Mumbai"></label>
+          <label>Supervisor / Reporting Manager
+            <input type="text" id="empFormSupervisor" placeholder="e.g. Aamir Qureshi / Sandeep Mishra" list="supervisorPresets">
+            <datalist id="supervisorPresets">
+              <option value="Aamir Qureshi">Aamir Qureshi (ASM West)</option>
+              <option value="Sandeep Mishra">Sandeep Mishra (ASE East)</option>
+              <option value="Akbaruddin Shaikh">Akbaruddin Shaikh (ASM South)</option>
+              <option value="Vijay Kumar">Vijay Kumar (ASE North)</option>
+              <option value="C Ramesh">C Ramesh (ASM South)</option>
+              <option value="Gaurav Chaudhary">Gaurav Chaudhary (Manager)</option>
+              <option value="Pravesh Yadav">Pravesh Yadav</option>
+              <option value="Rakesh L">Rakesh L</option>
+              <option value="Anamika Sutradhar">Anamika Sutradhar</option>
+              <option value="Dev Mehta">Dev Mehta (West ZSM)</option>
+              <option value="Vinay Rao">Vinay Rao (East ZSM)</option>
+              <option value="Rashid Ansari">Rashid Ansari (West ZSM)</option>
+              <option value="Piyush Bansal">Piyush Bansal (North ZSM)</option>
+              <option value="Arun Kumar">Arun Kumar (South ZSM)</option>
+            </datalist>
+          </label>
+          <label>ZSM / Zonal Sales Manager (Head)
+            <input type="text" id="empFormZsm" placeholder="e.g. Dev Mehta / Vinay Rao" list="zsmPresets">
+            <datalist id="zsmPresets">
+              <option value="Dev Mehta">Dev Mehta (West ZSM)</option>
+              <option value="Rashid Ansari">Rashid Ansari (West ZSM)</option>
+              <option value="Vinay Rao">Vinay Rao (East ZSM)</option>
+              <option value="Piyush Bansal">Piyush Bansal (North ZSM)</option>
+              <option value="Arun Kumar">Arun Kumar (South ZSM)</option>
+            </datalist>
+          </label>
+          <label>Assigned Beat (Secondary) or Store Counter (Tertiary / FEE) <input type="text" id="empFormStoreOrBeat" placeholder="e.g. Central Mall Goregaon / Beat 04"></label>
+          <label>Status *
+            <select id="empFormStatus" required>
+              <option value="Active">Active</option>
+              <option value="Resigned">Resigned</option>
+            </select>
+          </label>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="button button-ghost" id="employeeModalCancel">Cancel</button>
+          <button type="submit" class="button button-primary" id="saveEmployeeBtn">Save Employee &amp; Mapping</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="resignModal" class="modal-dialog modal-sm" aria-labelledby="resignModalTitle">
+    <div class="modal-shell">
+      <header class="modal-head">
+        <div>
+          <div class="eyebrow" style="color: #ef4444;">WORKFORCE LIFECYCLE</div>
+          <h2 id="resignModalTitle">Confirm Employee Resignation</h2>
+        </div>
+        <button type="button" class="detail-close" id="resignModalClose" aria-label="Close dialog">×</button>
+      </header>
+      <form id="resignForm" class="modal-form">
+        <input type="hidden" id="resignEmpKey">
+        <input type="hidden" id="resignEmpNameHidden">
+        <input type="hidden" id="resignEmpChannel">
+        <p class="modal-notice">Are you sure you want to mark <strong><span id="resignEmpNameDisplay"></span></strong> as Resigned? This updates their status and flags their record across the dashboard.</p>
+        <div class="form-grid single-col">
+          <label>Resignation / Last Working Date * <input type="date" id="resignDate" required></label>
+          <label>Reason for Exit *
+            <select id="resignReason" required>
+              <option value="Voluntary Resignation / Left Company">Voluntary Resignation / Left Company</option>
+              <option value="Contract Ended / Seasonal Exit">Contract Ended / Seasonal Exit</option>
+              <option value="Performance / Termination">Performance / Termination</option>
+              <option value="Absconded / Unannounced Exit">Absconded / Unannounced Exit</option>
+              <option value="Personal / Relocation / Medical">Personal / Relocation / Medical</option>
+              <option value="Other">Other</option>
+            </select>
+          </label>
+          <label>Exit Remarks / Handover Notes
+            <textarea id="resignRemarks" rows="2" placeholder="e.g. Assets handed over, replacement pending..."></textarea>
+          </label>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="button button-ghost" id="resignModalCancel">Cancel</button>
+          <button type="submit" class="button" id="confirmResignSubmitBtn" style="background:#dc2626;color:#ffffff;border-color:#b91c1c;">Confirm Resignation</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="uploadDataDialog" class="modal-dialog modal-lg" aria-labelledby="uploadDataDialogTitle">
+    <div class="modal-shell">
+      <header class="modal-head">
+        <div>
+          <div class="eyebrow" style="color: #2563eb;">OPERATIONAL DATA INTEGRATION</div>
+          <h2 id="uploadDataDialogTitle">Upload Operational Activity Reports (8 Files)</h2>
+          <p class="modal-subtitle">Load daily operational CSV reports. When imported, reports automatically override in the Data folder and refresh all analytics. Reports with yesterday's (<span id="freshnessCutoffDate">—</span>) or today's activity are marked Fresh; older data is flagged as outdated.</p>
+        </div>
+        <button type="button" class="detail-close" id="uploadDataClose" aria-label="Close dialog">×</button>
+      </header>
+
+      <div class="modal-body-scroll">
+        <!-- Freshness Summary Strip -->
+        <div class="freshness-summary-strip" id="uploadFreshnessSummaryStrip">
+          <div class="freshness-stat-chip">
+            <span class="stat-label">FRESHNESS CUTOFF</span>
+            <strong id="summaryCutoffDisplay">Yesterday</strong>
+          </div>
+          <div class="freshness-stat-chip chip-fresh">
+            <span class="stat-label">FRESH REPORTS</span>
+            <strong id="summaryFreshCount">0 / 8 Fresh</strong>
+          </div>
+          <div class="freshness-stat-chip chip-stale">
+            <span class="stat-label">OUTDATED / OLD</span>
+            <strong id="summaryStaleCount">0 Outdated</strong>
+          </div>
+        </div>
+
+        <!-- Bulk Drag & Drop Zone -->
+        <div class="bulk-dropzone" id="bulkDropZone">
+          <div class="dropzone-icon">📥</div>
+          <div class="dropzone-text">
+            <strong>Drag &amp; drop multiple CSV reports here</strong>
+            <span>or <label for="bulkReportFiles" class="dropzone-browse-link">browse your files</label> to auto-detect and populate all 8 reports</span>
+            <input type="file" id="bulkReportFiles" multiple accept=".csv,text/csv" class="visually-hidden">
+          </div>
+          <div id="bulkDropFeedback" class="dropzone-feedback hidden"></div>
+        </div>
+
+        <div class="reports-section-title">
+          <span>INDIVIDUAL OPERATIONAL REPORT UPLOADS</span>
+          <small class="muted">Roster reference files (employee_details &amp; EFE_Employee) are managed in Employee Register</small>
+        </div>
+
+        <!-- 8 Individual Report Upload Cards Grid -->
+        <div class="reports-upload-grid" id="reportsUploadGrid">
+          <!-- 1. Visits -->
+          <div class="report-upload-card" data-card-type="visits">
+            <div class="card-top">
+              <div class="card-icon">📍</div>
+              <div class="card-info">
+                <strong>Outlet Time Spent Analysis</strong>
+                <span class="filename-tag">outlet_time_spent.csv</span>
+              </div>
+              <span class="freshness-badge-tag" id="badge-visits">Checking…</span>
+            </div>
+            <div class="card-meta" id="meta-visits">Loading status…</div>
+            <div class="card-input-wrap">
+              <input type="file" id="uploadFile_visits" data-report-type="visits" accept=".csv,text/csv">
+            </div>
+          </div>
+
+          <!-- 2. Performance -->
+          <div class="report-upload-card" data-card-type="performance">
+            <div class="card-top">
+              <div class="card-icon">📈</div>
+              <div class="card-info">
+                <strong>User Performance Report</strong>
+                <span class="filename-tag">UserPerformance.csv</span>
+              </div>
+              <span class="freshness-badge-tag" id="badge-performance">Checking…</span>
+            </div>
+            <div class="card-meta" id="meta-performance">Loading status…</div>
+            <div class="card-input-wrap">
+              <input type="file" id="uploadFile_performance" data-report-type="performance" accept=".csv,text/csv">
+            </div>
+          </div>
+
+          <!-- 3. Attendance -->
+          <div class="report-upload-card" data-card-type="attendance">
+            <div class="card-top">
+              <div class="card-icon">⏱️</div>
+              <div class="card-info">
+                <strong>Attendance &amp; EOD Report</strong>
+                <span class="filename-tag">Attendance.csv</span>
+              </div>
+              <span class="freshness-badge-tag" id="badge-attendance">Checking…</span>
+            </div>
+            <div class="card-meta" id="meta-attendance">Loading status…</div>
+            <div class="card-input-wrap">
+              <input type="file" id="uploadFile_attendance" data-report-type="attendance" accept=".csv,text/csv">
+            </div>
+          </div>
+
+          <!-- 4. Outlet Master -->
+          <div class="report-upload-card" data-card-type="master">
+            <div class="card-top">
+              <div class="card-icon">🏬</div>
+              <div class="card-info">
+                <strong>Outlet Master Report</strong>
+                <span class="filename-tag">outlet_master.csv</span>
+              </div>
+              <span class="freshness-badge-tag" id="badge-master">Checking…</span>
+            </div>
+            <div class="card-meta" id="meta-master">Loading status…</div>
+            <div class="card-input-wrap">
+              <input type="file" id="uploadFile_master" data-report-type="master" accept=".csv,text/csv">
+            </div>
+          </div>
+
+          <!-- 5. Orders -->
+          <div class="report-upload-card" data-card-type="orders">
+            <div class="card-top">
+              <div class="card-icon">🛒</div>
+              <div class="card-info">
+                <strong>Order Report</strong>
+                <span class="filename-tag">OrderReport.csv</span>
+              </div>
+              <span class="freshness-badge-tag" id="badge-orders">Checking…</span>
+            </div>
+            <div class="card-meta" id="meta-orders">Loading status…</div>
+            <div class="card-input-wrap">
+              <input type="file" id="uploadFile_orders" data-report-type="orders" accept=".csv,text/csv">
+            </div>
+          </div>
+
+          <!-- 6. Stock Audits -->
+          <div class="report-upload-card" data-card-type="stockAudits">
+            <div class="card-top">
+              <div class="card-icon">📦</div>
+              <div class="card-info">
+                <strong>Stock at Outlet Report</strong>
+                <span class="filename-tag">StockatOutlet.csv</span>
+              </div>
+              <span class="freshness-badge-tag" id="badge-stockAudits">Checking…</span>
+            </div>
+            <div class="card-meta" id="meta-stockAudits">Loading status…</div>
+            <div class="card-input-wrap">
+              <input type="file" id="uploadFile_stockAudits" data-report-type="stockAudits" accept=".csv,text/csv">
+            </div>
+          </div>
+
+          <!-- 7. Collections -->
+          <div class="report-upload-card" data-card-type="collections">
+            <div class="card-top">
+              <div class="card-icon">💰</div>
+              <div class="card-info">
+                <strong>Collection Report</strong>
+                <span class="filename-tag">CollectionReport.csv</span>
+              </div>
+              <span class="freshness-badge-tag" id="badge-collections">Checking…</span>
+            </div>
+            <div class="card-meta" id="meta-collections">Loading status…</div>
+            <div class="card-input-wrap">
+              <input type="file" id="uploadFile_collections" data-report-type="collections" accept=".csv,text/csv">
+            </div>
+          </div>
+
+          <!-- 8. Tertiary Sales -->
+          <div class="report-upload-card" data-card-type="tertiarySales">
+            <div class="card-top">
+              <div class="card-icon">💄</div>
+              <div class="card-info">
+                <strong>Tertiary Sales Report</strong>
+                <span class="filename-tag">Teritary_Sales.csv</span>
+              </div>
+              <span class="freshness-badge-tag" id="badge-tertiarySales">Checking…</span>
+            </div>
+            <div class="card-meta" id="meta-tertiarySales">Loading status…</div>
+            <div class="card-input-wrap">
+              <input type="file" id="uploadFile_tertiarySales" data-report-type="tertiarySales" accept=".csv,text/csv">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-foot" style="justify-content: space-between;">
+        <button type="button" class="button button-ghost" id="resetToBundledBtn" title="Reload operational reports from Supabase database">↻ Reload from Supabase DB</button>
+        <div style="display:flex;gap:10px;">
+          <button type="button" class="button button-ghost" id="uploadDataCancel">Cancel</button>
+          <button type="button" class="button button-primary" id="applyUploadDataBtn">✓ Apply &amp; Sync to Supabase DB</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toastNotification" class="toast-notification hidden" role="status" aria-live="polite"></div>
+  <script src="india-map-data.js?v=20261118d"></script>
+  <script src="supabase-sync.js?v=20261205db1"></script>
+  <script src="app.js?v=20261205db1"></script>
+  <script src="travel-route.js?v=20261118d"></script>
+</body>
+</html>
+
+

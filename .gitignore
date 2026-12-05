@@ -1,0 +1,16 @@
+# OS / Google Drive metadata
+desktop.ini
+Thumbs.db
+.DS_Store
+
+# Editor / Node / Env
+.env
+.env.local
+node_modules/
+*.log
+*.tmp
+
+# Local CSV data folder (data is served from Supabase DB)
+data/
+Data/
+

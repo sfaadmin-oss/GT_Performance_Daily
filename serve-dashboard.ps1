@@ -1,0 +1,228 @@
+param([Parameter(Mandatory=$true)][string]$Root)
+
+$ErrorActionPreference = 'Stop'
+$rootPath = [System.IO.Path]::GetFullPath($Root).TrimEnd([System.IO.Path]::DirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar
+$listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+$listener.Start()
+$port = ([System.Net.IPEndPoint]$listener.LocalEndpoint).Port
+$url = "http://127.0.0.1:$port/"
+
+Write-Host "Bizom Field Pulse is running from: $rootPath"
+Write-Host "Data is loaded from the data folder beside this launcher."
+Write-Host "Opening $url"
+Write-Host 'Leave this window open while using the dashboard. Press Ctrl+C to stop it.'
+Start-Process $url
+
+$contentTypes = @{
+  '.html' = 'text/html; charset=utf-8'
+  '.js' = 'text/javascript; charset=utf-8'
+  '.css' = 'text/css; charset=utf-8'
+  '.csv' = 'text/csv; charset=utf-8'
+  '.json' = 'application/json; charset=utf-8'
+  '.svg' = 'image/svg+xml'
+  '.png' = 'image/png'
+}
+$rootPrefix = $rootPath
+function Read-SharedBytes([string]$Path) {
+  $lastError = $null
+  for ($attempt = 0; $attempt -lt 4; $attempt++) {
+    try {
+      $fileStream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, ([System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete))
+      try {
+        $memory = [System.IO.MemoryStream]::new()
+        $fileStream.CopyTo($memory)
+        return $memory.ToArray()
+      } finally {
+        $fileStream.Dispose()
+        if ($memory) { $memory.Dispose() }
+      }
+    } catch {
+      $lastError = $_.Exception
+      Start-Sleep -Milliseconds (150 * ($attempt + 1))
+    }
+  }
+  throw $lastError
+}
+
+try {
+  while ($true) {
+    $client = $listener.AcceptTcpClient()
+    try {
+      $stream = $client.GetStream()
+      
+      # Read HTTP request header bytes until \r\n\r\n
+      $headerBytes = [System.Collections.Generic.List[byte]]::new()
+      $b1 = 0; $b2 = 0; $b3 = 0; $b4 = 0
+      while ($true) {
+        $b = $stream.ReadByte()
+        if ($b -lt 0) { break }
+        $headerBytes.Add([byte]$b)
+        $b1 = $b2; $b2 = $b3; $b3 = $b4; $b4 = $b
+        if ($b1 -eq 13 -and $b2 -eq 10 -and $b3 -eq 13 -and $b4 -eq 10) { break }
+      }
+      
+      if ($headerBytes.Count -eq 0) { continue }
+      
+      $headerText = [System.Text.Encoding]::ASCII.GetString($headerBytes.ToArray())
+      $headerLines = $headerText -split "\r?\n"
+      $requestLine = $headerLines[0]
+      $method = 'GET'
+      $requestPath = '/'
+      if ($requestLine) {
+        $parts = $requestLine.Split(' ')
+        if ($parts.Length -ge 2) { $method = $parts[0].ToUpperInvariant(); $requestPath = $parts[1].Split('?')[0] }
+      }
+      
+      $headers = @{}
+      for ($i = 1; $i -lt $headerLines.Length; $i++) {
+        $colon = $headerLines[$i].IndexOf(':')
+        if ($colon -gt 0) {
+          $hName = $headerLines[$i].Substring(0, $colon).Trim().ToLowerInvariant()
+          $hVal = $headerLines[$i].Substring($colon + 1).Trim()
+          $headers[$hName] = $hVal
+        }
+      }
+      
+      $contentLength = 0
+      if ($headers.ContainsKey('content-length')) {
+        [int]::TryParse($headers['content-length'], [ref]$contentLength) | Out-Null
+      }
+      
+      $bodyBytes = [byte[]]::new($contentLength)
+      $totalRead = 0
+      while ($totalRead -lt $contentLength) {
+        $read = $stream.Read($bodyBytes, $totalRead, $contentLength - $totalRead)
+        if ($read -le 0) { break }
+        $totalRead += $read
+      }
+      
+      # Handle CORS preflight OPTIONS
+      if ($method -eq 'OPTIONS') {
+        $optHeaders = "HTTP/1.1 204 No Content`r`nAccess-Control-Allow-Origin: *`r`nAccess-Control-Allow-Methods: GET, POST, OPTIONS`r`nAccess-Control-Allow-Headers: Content-Type`r`nContent-Length: 0`r`nConnection: close`r`n`r`n"
+        $optBytes = [System.Text.Encoding]::ASCII.GetBytes($optHeaders)
+        $stream.Write($optBytes, 0, $optBytes.Length)
+        $stream.Flush()
+        continue
+      }
+      
+      # Handle POST /api/save-file or /api/upload to override files in the Data folder
+      if ($method -eq 'POST' -and ($requestPath -eq '/api/save-file' -or $requestPath -eq '/api/upload' -or $requestPath -eq '/api/save-data-file')) {
+        $jsonStr = [System.Text.Encoding]::UTF8.GetString($bodyBytes)
+        $dataDir = [System.IO.Path]::Combine($rootPath, 'data')
+        if (-not [System.IO.Directory]::Exists($dataDir)) {
+          [System.IO.Directory]::CreateDirectory($dataDir) | Out-Null
+        }
+        
+        $savedFiles = @()
+        try {
+          $payload = $jsonStr | ConvertFrom-Json
+          $fileItems = @()
+          if ($payload.files) {
+            $fileItems = $payload.files
+          } elseif ($payload.filename -and $payload.content) {
+            $fileItems = @($payload)
+          }
+          
+          foreach ($item in $fileItems) {
+            $rawName = [System.IO.Path]::GetFileName($item.filename)
+            if (-not [string]::IsNullOrWhiteSpace($rawName)) {
+              $dest = [System.IO.Path]::Combine($dataDir, $rawName)
+              [System.IO.File]::WriteAllText($dest, $item.content, [System.Text.Encoding]::UTF8)
+              $savedFiles += $rawName
+              Write-Host "[Data Override] Saved $rawName to data/ folder ($($item.content.Length) chars)" -ForegroundColor Green
+              
+              # Mirror Teritary_Sales.csv / Tertiary_Sales.csv if applicable
+              if ($rawName.Equals('Teritary_Sales.csv', [System.StringComparison]::OrdinalIgnoreCase)) {
+                $alt = [System.IO.Path]::Combine($dataDir, 'Tertiary_Sales.csv')
+                if ([System.IO.File]::Exists($alt)) {
+                  [System.IO.File]::WriteAllText($alt, $item.content, [System.Text.Encoding]::UTF8)
+                }
+              } elseif ($rawName.Equals('Tertiary_Sales.csv', [System.StringComparison]::OrdinalIgnoreCase)) {
+                $alt = [System.IO.Path]::Combine($dataDir, 'Teritary_Sales.csv')
+                if ([System.IO.File]::Exists($alt)) {
+                  [System.IO.File]::WriteAllText($alt, $item.content, [System.Text.Encoding]::UTF8)
+                }
+              }
+            }
+          }
+          
+          $resObj = @{ ok = $true; saved = $savedFiles; count = $savedFiles.Count; message = "Data folder updated successfully" }
+          $resJson = $resObj | ConvertTo-Json -Compress
+          $resBytes = [System.Text.Encoding]::UTF8.GetBytes($resJson)
+          $headText = "HTTP/1.1 200 OK`r`nAccess-Control-Allow-Origin: *`r`nContent-Type: application/json; charset=utf-8`r`nContent-Length: $($resBytes.Length)`r`nConnection: close`r`n`r`n"
+          $headBytes = [System.Text.Encoding]::ASCII.GetBytes($headText)
+          $stream.Write($headBytes, 0, $headBytes.Length)
+          $stream.Write($resBytes, 0, $resBytes.Length)
+          $stream.Flush()
+        } catch {
+          $errObj = @{ ok = $false; error = $_.Exception.Message }
+          $resJson = $errObj | ConvertTo-Json -Compress
+          $resBytes = [System.Text.Encoding]::UTF8.GetBytes($resJson)
+          $headText = "HTTP/1.1 400 Bad Request`r`nAccess-Control-Allow-Origin: *`r`nContent-Type: application/json; charset=utf-8`r`nContent-Length: $($resBytes.Length)`r`nConnection: close`r`n`r`n"
+          $headBytes = [System.Text.Encoding]::ASCII.GetBytes($headText)
+          $stream.Write($headBytes, 0, $headBytes.Length)
+          $stream.Write($resBytes, 0, $resBytes.Length)
+          $stream.Flush()
+        }
+        continue
+      }
+      
+      $relative = [System.Uri]::UnescapeDataString($requestPath.TrimStart('/'))
+      if ([string]::IsNullOrWhiteSpace($relative)) { $relative = 'index.html' }
+      $candidate = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($rootPath, $relative.Replace('/', [System.IO.Path]::DirectorySeparatorChar)))
+      $status = '200 OK'
+      $contentType = 'application/octet-stream'
+      if (-not $candidate.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $status = '403 Forbidden'
+        $body = [System.Text.Encoding]::UTF8.GetBytes('Forbidden')
+        $contentType = 'text/plain; charset=utf-8'
+      } elseif (-not [System.IO.File]::Exists($candidate)) {
+        $parent = [System.IO.Path]::GetDirectoryName($candidate)
+        $leaf = [System.IO.Path]::GetFileName($candidate)
+        $cleanLeaf = $leaf -replace '[_\-\s]', ''
+        $found = $null
+        if ([System.IO.Directory]::Exists($parent)) {
+          $dirFiles = [System.IO.Directory]::GetFiles($parent)
+          foreach ($f in $dirFiles) {
+            $fLeaf = [System.IO.Path]::GetFileName($f)
+            if ($fLeaf.Equals($leaf, [System.StringComparison]::OrdinalIgnoreCase) -or ($fLeaf -replace '[_\-\s]', '').Equals($cleanLeaf, [System.StringComparison]::OrdinalIgnoreCase)) {
+              $found = $f
+              break
+            }
+          }
+        }
+        if ($found) {
+          $candidate = $found
+        } else {
+          $status = '404 Not Found'
+          $body = [System.Text.Encoding]::UTF8.GetBytes('Not found')
+          $contentType = 'text/plain; charset=utf-8'
+        }
+      }
+      if ($status -eq '200 OK') {
+        $body = Read-SharedBytes $candidate
+        $extension = [System.IO.Path]::GetExtension($candidate).ToLowerInvariant()
+        if ($contentTypes.ContainsKey($extension)) { $contentType = $contentTypes[$extension] }
+      }
+      $headers = "HTTP/1.1 $status`r`nAccess-Control-Allow-Origin: *`r`nContent-Type: $contentType`r`nContent-Length: $($body.Length)`r`nCache-Control: no-store`r`nConnection: close`r`n`r`n"
+      $headerBytes = [System.Text.Encoding]::ASCII.GetBytes($headers)
+      $stream.Write($headerBytes, 0, $headerBytes.Length)
+      if ($method -ne 'HEAD' -and $body.Length -gt 0) { $stream.Write($body, 0, $body.Length) }
+      $stream.Flush()
+    } catch {
+      Write-Host "Request could not be served: $($_.Exception.Message)"
+      try {
+        $body = [System.Text.Encoding]::UTF8.GetBytes('The local server could not read this file.')
+        $headers = "HTTP/1.1 503 Service Unavailable`r`nAccess-Control-Allow-Origin: *`r`nContent-Type: text/plain; charset=utf-8`r`nContent-Length: $($body.Length)`r`nConnection: close`r`n`r`n"
+        $headerBytes = [System.Text.Encoding]::ASCII.GetBytes($headers)
+        $stream.Write($headerBytes, 0, $headerBytes.Length)
+        $stream.Write($body, 0, $body.Length)
+        $stream.Flush()
+      } catch { }
+    } finally {
+      $client.Close()
+    }
+  }
+} finally {
+  $listener.Stop()
+}
