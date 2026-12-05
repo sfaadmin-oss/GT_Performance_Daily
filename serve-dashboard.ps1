@@ -105,6 +105,88 @@ try {
         continue
       }
       
+      # Handle GET /api/automation-logs -> return latest Playwright run log & JSON summary
+      if ($method -eq 'GET' -and $requestPath -eq '/api/automation-logs') {
+        $latestJsonPath = [System.IO.Path]::Combine($rootPath, 'automation', 'logs', 'latest_run.json')
+        $resJson = '{"ok":true,"hasRun":false}'
+        if ([System.IO.File]::Exists($latestJsonPath)) {
+          $resJson = [System.IO.File]::ReadAllText($latestJsonPath, [System.Text.Encoding]::UTF8)
+        }
+        $resBytes = [System.Text.Encoding]::UTF8.GetBytes($resJson)
+        $headText = "HTTP/1.1 200 OK`r`nAccess-Control-Allow-Origin: *`r`nContent-Type: application/json; charset=utf-8`r`nContent-Length: $($resBytes.Length)`r`nCache-Control: no-store`r`nConnection: close`r`n`r`n"
+        $headBytes = [System.Text.Encoding]::ASCII.GetBytes($headText)
+        $stream.Write($headBytes, 0, $headBytes.Length)
+        $stream.Write($resBytes, 0, $resBytes.Length)
+        $stream.Flush()
+        continue
+      }
+
+      # Handle POST /api/run-bizom-sync -> run Playwright Bizom 8-report auto-sync & loader
+      if ($method -eq 'POST' -and $requestPath -eq '/api/run-bizom-sync') {
+        try {
+          $jsonStr = [System.Text.Encoding]::UTF8.GetString($bodyBytes)
+          $reqObj = $jsonStr | ConvertFrom-Json
+          $fromDt = [string]$reqObj.fromDate
+          $toDt = [string]$reqObj.toDate
+          if ($fromDt -notmatch '^\d{4}-\d{2}-\d{2}$') { throw 'Invalid fromDate (expected YYYY-MM-DD)' }
+          if ($toDt -notmatch '^\d{4}-\d{2}-\d{2}$') { throw 'Invalid toDate (expected YYYY-MM-DD)' }
+
+          $allowedZones = @('East', 'North', 'South', 'West')
+          $zoneList = @()
+          foreach ($z in ($reqObj.zones -split ',')) {
+            $zt = $z.Trim()
+            if ($allowedZones -contains $zt) { $zoneList += $zt }
+          }
+          if ($zoneList.Count -eq 0) { $zoneList = $allowedZones }
+          $zonesArg = ($zoneList -join ',')
+
+          $repArg = 'all'
+          if ($reqObj.reports -and ([string]$reqObj.reports -match '^[a-zA-Z0-9,]+$')) {
+            $repArg = [string]$reqObj.reports
+          }
+
+          $scriptPath = [System.IO.Path]::Combine($rootPath, 'automation', 'bizom-sync.js')
+          $argList = @($scriptPath, '--from', $fromDt, '--to', $toDt, '--zones', $zonesArg, '--reports', $repArg, '--yes')
+          if ($reqObj.noSupabase) { $argList += '--no-supabase' }
+          if ($reqObj.useCdp) { $argList += '--cdp' }
+
+          Write-Host "[Playwright Sync] Starting Bizom auto-download ($fromDt -> $toDt | Zones: $zonesArg)..." -ForegroundColor Cyan
+          $psi = [System.Diagnostics.ProcessStartInfo]::new('node', ($argList | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } }) -join ' ')
+          $psi.WorkingDirectory = $rootPath
+          $psi.UseShellExecute = $false
+          $psi.RedirectStandardOutput = $true
+          $psi.RedirectStandardError = $true
+          $proc = [System.Diagnostics.Process]::Start($psi)
+          $stdOut = $proc.StandardOutput.ReadToEnd()
+          $stdErr = $proc.StandardError.ReadToEnd()
+          $proc.WaitForExit()
+
+          $latestJsonPath = [System.IO.Path]::Combine($rootPath, 'automation', 'logs', 'latest_run.json')
+          $summaryObj = $null
+          if ([System.IO.File]::Exists($latestJsonPath)) {
+            $summaryObj = [System.IO.File]::ReadAllText($latestJsonPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+          }
+          $resObj = @{ ok = ($proc.ExitCode -eq 0); exitCode = $proc.ExitCode; summary = $summaryObj; output = $stdOut; error = $stdErr }
+          $resJson = $resObj | ConvertTo-Json -Depth 6 -Compress
+          $resBytes = [System.Text.Encoding]::UTF8.GetBytes($resJson)
+          $headText = "HTTP/1.1 200 OK`r`nAccess-Control-Allow-Origin: *`r`nContent-Type: application/json; charset=utf-8`r`nContent-Length: $($resBytes.Length)`r`nConnection: close`r`n`r`n"
+          $headBytes = [System.Text.Encoding]::ASCII.GetBytes($headText)
+          $stream.Write($headBytes, 0, $headBytes.Length)
+          $stream.Write($resBytes, 0, $resBytes.Length)
+          $stream.Flush()
+        } catch {
+          $errObj = @{ ok = $false; error = $_.Exception.Message }
+          $resJson = $errObj | ConvertTo-Json -Compress
+          $resBytes = [System.Text.Encoding]::UTF8.GetBytes($resJson)
+          $headText = "HTTP/1.1 400 Bad Request`r`nAccess-Control-Allow-Origin: *`r`nContent-Type: application/json; charset=utf-8`r`nContent-Length: $($resBytes.Length)`r`nConnection: close`r`n`r`n"
+          $headBytes = [System.Text.Encoding]::ASCII.GetBytes($headText)
+          $stream.Write($headBytes, 0, $headBytes.Length)
+          $stream.Write($resBytes, 0, $resBytes.Length)
+          $stream.Flush()
+        }
+        continue
+      }
+
       # Handle POST /api/save-file or /api/upload to override files in the Data folder
       if ($method -eq 'POST' -and ($requestPath -eq '/api/save-file' -or $requestPath -eq '/api/upload' -or $requestPath -eq '/api/save-data-file')) {
         $jsonStr = [System.Text.Encoding]::UTF8.GetString($bodyBytes)

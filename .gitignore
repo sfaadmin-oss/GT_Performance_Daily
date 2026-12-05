@@ -14,3 +14,10 @@ node_modules/
 data/
 Data/
 
+# Playwright automation artifacts & saved browser sessions
+automation/node_modules/
+automation/.pw-profile/
+automation/downloads/
+automation/logs/
+automation/.env
+

@@ -1,0 +1,79 @@
+{
+  "indexUrl": "https://reports.bizom.in/reports/index",
+  "baseViewUrl": "https://reports.bizom.in/reports/view/",
+  "defaultZones": ["East", "North", "South", "West"],
+  "reports": [
+    {
+      "id": "5877",
+      "key": "visits",
+      "name": "Outlet Time Spent",
+      "file": "outlet_time_spent.csv",
+      "hasZoneFilter": true,
+      "hasDateFilter": true,
+      "syncMode": "upsert"
+    },
+    {
+      "id": "8089",
+      "key": "performance",
+      "name": "User Performance",
+      "file": "UserPerformance.csv",
+      "hasZoneFilter": true,
+      "hasDateFilter": true,
+      "syncMode": "upsert"
+    },
+    {
+      "id": "3546",
+      "key": "attendance",
+      "name": "Attendance & EOD",
+      "file": "Attendance.csv",
+      "hasZoneFilter": true,
+      "hasDateFilter": true,
+      "syncMode": "upsert"
+    },
+    {
+      "id": "6999",
+      "key": "master",
+      "name": "Outlet Master",
+      "file": "outlet_master.csv",
+      "hasZoneFilter": true,
+      "hasDateFilter": false,
+      "syncMode": "replace"
+    },
+    {
+      "id": "6775",
+      "key": "orders",
+      "name": "Order Report",
+      "file": "OrderReport.csv",
+      "hasZoneFilter": true,
+      "hasDateFilter": true,
+      "syncMode": "replace"
+    },
+    {
+      "id": "3316",
+      "key": "stockAudits",
+      "name": "Stock at Outlet",
+      "file": "StockatOutlet.csv",
+      "hasZoneFilter": true,
+      "hasDateFilter": true,
+      "syncMode": "upsert"
+    },
+    {
+      "id": "3183",
+      "key": "collections",
+      "name": "Collection Report",
+      "file": "CollectionReport.csv",
+      "hasZoneFilter": true,
+      "hasDateFilter": true,
+      "syncMode": "upsert"
+    },
+    {
+      "id": "13895",
+      "key": "tertiarySales",
+      "name": "Tertiary Sales",
+      "file": "Teritary_Sales.csv",
+      "hasZoneFilter": true,
+      "hasDateFilter": true,
+      "syncMode": "upsert"
+    }
+  ]
+}

@@ -2,8 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
   <title>Bizom Field Compliance | EZE</title>
-  <link rel="stylesheet" href="styles.css?v=20261124layout1">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="styles.css?v=20261205gl2">
 </head>
 <body>
   <div class="app-shell">
@@ -19,6 +23,7 @@
       <button class="nav-item" data-view="stockAudits" title="Outlet Stock Audits"><span>▦</span> Outlet stock audit</button>
       <button class="nav-item" data-view="attendance" title="Attendance & EOD Register"><span>◷</span> Attendance & EOD</button>
       <button class="nav-item" data-view="orders" title="Calls & Order Reconciliation"><span>▤</span> Calls & orders</button>
+      <button class="nav-item" data-view="orderBook" style="border-left: 3px solid #16a34a;" title="Order Book · Live Dec 26 Google Sheet Replica & Sync"><span>📒</span> Order Book</button>
       <div class="side-label" style="margin-top: 14px;">TERTIARY GT (IN-STORE RETAIL)</div>
       <button class="nav-item" data-view="tertiary" style="border-left: 3px solid #8b5cf6;" title="In-Store Promoters & Tertiary Sales"><span>🛍</span> Tertiary GT</button>
       <div class="side-label" style="margin-top: 14px;">ORGANIZATION &amp; ROSTER</div>
@@ -38,9 +43,10 @@
           <button type="button" class="freshness-pill pill-warning hidden" id="freshnessBadgeBtn" title="Review operational data freshness & upload fresh reports">
             <span class="pill-dot"></span> <span id="freshnessBadgeText">Auditing freshness…</span>
           </button>
+          <button type="button" class="button button-primary" id="openBizomSyncBtn" title="Ask Date Range &amp; Zones, then auto-download 8 Bizom reports via Playwright">🤖 Auto-Run Bizom Sync</button>
           <button type="button" class="button button-ghost" id="openUploadBtn">📁 Upload Data</button>
           <span class="data-status" id="dataStatus" title="Loading report data…">Loading…</span>
-          <button class="button button-ghost" id="reloadBtn">↻ Reload</button>
+          <button type="button" class="button button-ghost" id="reloadBtn" title="Refresh app code (HTML/CSS/JS), clear cache, and reload latest Supabase DB data">🔄 Refresh</button>
           <button class="button button-ghost" id="topbarSendSnapshotBtn">📸 Snapshot</button>
           <button class="button button-primary" id="exportBtn">↓ Export CSV</button>
         </div>
@@ -115,7 +121,8 @@
           </div>
           <div class="tertiary-hero-actions">
             <button type="button" class="button button-ghost" id="sendTertiarySnapshotBtn">📸 Snapshot (PNG)</button>
-            <button type="button" class="button button-primary" id="exportTertiaryBtn">↓ Export Tertiary CSV</button>
+            <button type="button" class="button button-ghost" id="exportEfeComplianceBtn">📊 Export EFE Activity (XLSX)</button>
+            <button type="button" class="button button-primary" id="exportTertiaryBtn">📊 Export Tertiary XLSX</button>
           </div>
         </div>
 
@@ -215,6 +222,7 @@
                   <button type="button" class="pill-filter" data-efe-act-filter="eod-no">EOD: No</button>
                   <button type="button" class="pill-filter" data-efe-act-filter="full-4">All 4 Done (4/4)</button>
                 </div>
+                <button type="button" class="btn-table-action" data-export-efe-compliance="1">📊 Export Compliance XLSX</button>
                 <span id="efeActivityCount" class="subtle-tag"></span>
               </div>
             </div>
@@ -337,12 +345,100 @@
       <section id="view-visits" class="view-section hidden"><section class="panel"><div class="panel-head"><div><h2>Outlet visit verification</h2><p>Cross-verifies start-call coordinates (from Outlet Time Spent) and order call coordinates (from Order Report) against registered outlet coordinates. Calls within 100 m are confirmed physical visits; farther calls (>100 m) are classified as telephonic calls and excluded from physical targets.</p></div><span id="visitCount" class="subtle-tag"></span></div><div class="table-wrap"><table id="visitsTable"></table></div></section></section>
       <section id="view-stockAudits" class="view-section hidden"><div id="stockAuditKpis" class="kpi-grid"></div><section class="panel"><div class="panel-head"><div><h2>Outlet stock audit (Commercial SKUs)</h2><p>One grouped row per employee, date, and outlet (ignoring blank rows). Existing visited outlets require at least 3–4 non-tester SKUs with valid non-blank quantities (single-SKU 0/1, all 0/1, or gift-set-first placeholders are invalid). Newly created outlets are exempt (Not required); skipped audits are marked Missing.</p></div><span id="stockAuditCount" class="subtle-tag"></span></div><div class="table-wrap"><table id="stockAuditTable"></table></div></section><section class="panel"><div class="panel-head"><div><h2>Separate Tester Audits</h2><p>Outlet-level tester availability audits (SKU category Testers / T- codes), tracked independently from commercial stock audits.</p></div><span id="testerAuditCount" class="subtle-tag"></span></div><div class="table-wrap"><table id="testerAuditTable"></table></div></section></section>
       <section id="view-attendance" class="view-section hidden"><section class="panel"><div class="panel-head"><div><h2>Attendance & EOD register</h2><p>Attendance, first/last call, location fields and end-of-day reporting.</p></div></div><div class="table-wrap"><table id="attendanceTable"></table></div></section></section>
-      <section id="view-orders" class="view-section hidden"><div id="ordersKpis" class="kpi-grid"></div><section class="panel"><div class="panel-head"><div><h2>Order report register</h2><p>One row per unique order (excluding Rejected orders). SKU rows are grouped under their order ID, and order value sums the Amount field across those lines.</p></div><span id="orderCount" class="subtle-tag"></span></div><div class="table-wrap"><table id="orderRegisterTable"></table></div></section><section class="panel"><div class="panel-head"><div><h2>Call & order reconciliation</h2><p>Reported daily performance metrics alongside order evidence from the order report.</p></div></div><div class="table-wrap"><table id="ordersTable"></table></div></section></section>
+      <section id="view-orders" class="view-section hidden"><div id="ordersKpis" class="kpi-grid"></div><section class="panel"><div class="panel-head"><div><h2>Order report register</h2><p>One row per unique order (excluding Rejected orders). SKU rows are grouped under their order ID, and order value sums the Amount field across those lines.</p></div><div class="panel-head-actions"><button type="button" class="button button-primary" id="openGsheetSyncBtn" title="Write Secondary OrderReport amounts to Dec 26 Google Sheet">📗 Write to Dec 26 Sheet</button><span id="orderCount" class="subtle-tag"></span></div></div><div class="table-wrap"><table id="orderRegisterTable"></table></div></section><section class="panel"><div class="panel-head"><div><h2>Call & order reconciliation</h2><p>Reported daily performance metrics alongside order evidence from the order report.</p></div></div><div class="table-wrap"><table id="ordersTable"></table></div></section></section>
+      <section id="view-orderBook" class="view-section hidden">
+        <div class="ob-hero-banner panel">
+          <div class="ob-hero-content">
+            <div class="eyebrow" style="color:#16a34a;">SECONDARY SALES NEW 2026/27 · DEC 26 SHEET REPLICA (ORDER REPORT)</div>
+            <h2>Order Book — Dec 26 Secondary Sales Sheet</h2>
+            <p>Live replica of the <strong>Dec 26</strong> tab built directly from non-rejected <code>OrderReport</code> data, with 1-click write to your linked Google Sheet.</p>
+          </div>
+          <div class="ob-hero-actions">
+            <a href="https://docs.google.com/spreadsheets/d/1-N7P30kgMfyKTBIM5yw6f_bJCGsmn2tAVR57Rq6RRrA/edit?usp=sharing" target="_blank" rel="noopener" id="obOpenSheetLink" class="button button-ghost">🔗 Open Sheet ↗</a>
+            <button type="button" class="button button-ghost" id="obConfigureGsheetBtn">⚙️ Sheet Settings &amp; Script</button>
+            <button type="button" class="button button-ghost" id="obExportXlsxBtn">📊 Export Dec 26 XLSX</button>
+            <button type="button" class="button button-primary" id="obPushGsheetNowBtn">🚀 Write to Dec 26 Sheet</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="orderBookKpis"></div>
+
+        <section class="panel ob-sync-strip">
+          <div class="ob-sync-row">
+            <div id="obWeekCopyBar" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;"></div>
+            <span id="obSyncStatusText" class="subtle-tag">Synced view ready · Writes daily cells H..AP only</span>
+          </div>
+          <div id="obUnmatchedAlert" class="hidden" style="margin-top:8px;background:#fef3c7;border:1px solid #fde68a;color:#92400e;padding:8px 12px;border-radius:8px;font-size:12.5px;"></div>
+        </section>
+
+        <section class="panel ob-workbook-panel">
+          <div class="panel-head">
+            <div>
+              <h2>Dec 26 Sheet — Exact Format, Color Coding, Freeze Panes &amp; Cell Filters</h2>
+              <p>Live replica of <strong>Dec 26</strong>: Main Employee Matrix + Secondary Sales (Ex-GST / 1.18) + Zone / ASM / State Summary with Excel AutoFilters &amp; Freeze Panes.</p>
+            </div>
+            <div class="ob-sheet-toolbar">
+              <label class="ob-tool-chk" title="Freeze Row 1 headers &amp; Columns A–G (Employee)">
+                <input type="checkbox" id="obFreezePanesChk" checked />
+                <span>❄️ Freeze Row 1 &amp; Cols A–G</span>
+              </label>
+              <label class="ob-tool-chk" title="Hide future dates with 0 orders (show only dates with OrderReport activity)">
+                <input type="checkbox" id="obActiveDatesOnlyChk" />
+                <span>📅 Active Dates Only</span>
+              </label>
+              <button type="button" class="button button-ghost ob-clear-btn hidden" id="obClearFiltersBtn">✕ Clear Cell Filters (<span id="obActiveFilterCount">0</span>)</button>
+              <span id="orderBookMainMeta" class="subtle-tag"></span>
+              <span id="orderBookRegionMeta" class="subtle-tag"></span>
+              <span id="orderBookStateMeta" class="subtle-tag"></span>
+            </div>
+          </div>
+
+          <div id="orderBookSheetWrap" class="table-wrap sheet-scroll-wrap ob-freeze-on">
+            <div class="sheet-container">
+              <div class="left-section">
+                <table id="orderBookMainTable" class="sheet-table ob-main-table"></table>
+                <div class="secondary-title-row">Secondary Sales</div>
+                <table id="orderBookRegionTable" class="sheet-table secondary-table"></table>
+              </div>
+              <div class="right-section">
+                <table id="orderBookStateTable" class="sheet-table right-table"></table>
+              </div>
+            </div>
+          </div>
+
+          <div id="obCellFilterPopover" class="ob-filter-popover hidden" role="dialog" aria-label="Column cell filter">
+            <div class="ob-fp-head">
+              <strong id="obFpTitle">Filter Column</strong>
+              <button type="button" id="obFpCloseBtn" class="ob-fp-close" title="Close">✕</button>
+            </div>
+            <div class="ob-fp-sort">
+              <button type="button" id="obFpSortAsc" class="ob-fp-sort-btn">↑ Sort A → Z / Low → High</button>
+              <button type="button" id="obFpSortDesc" class="ob-fp-sort-btn">↓ Sort Z → A / High → Low</button>
+            </div>
+            <div class="ob-fp-search-wrap">
+              <input type="search" id="obFpSearchInput" placeholder="Search cell values…" />
+            </div>
+            <div class="ob-fp-quick">
+              <label><input type="checkbox" id="obFpSelectAllChk" checked /> <strong>(Select All)</strong></label>
+              <button type="button" id="obFpOnlyNonZeroBtn" class="ob-fp-mini-btn hidden">Only &gt; 0</button>
+            </div>
+            <div id="obFpValuesList" class="ob-fp-list"></div>
+            <div class="ob-fp-foot">
+              <button type="button" id="obFpClearColBtn" class="button button-ghost">Clear Filter</button>
+              <button type="button" id="obFpApplyBtn" class="button button-primary">Apply</button>
+            </div>
+          </div>
+        </section>
+      </section>
       <section id="view-collections" class="view-section hidden"><div id="collectionsKpis" class="kpi-grid"></div><section class="panel"><div class="panel-head"><div><h2>Outlet collection register</h2><p>Outlet-wise payment collections, receipts, modes, invoices, and employee recoveries.</p></div><span id="collectionCount" class="subtle-tag"></span></div><div class="table-wrap"><table id="collectionsTable"></table></div></section></section>
       <section id="view-travelRoute" class="view-section hidden">
         <section class="panel tr-header-panel">
           <div class="tr-toolbar">
             <div class="tr-controls-left">
+              <div class="tr-mode-tabs" id="trModeToggle" role="tablist" aria-label="Secondary Map Mode">
+                <button type="button" class="tr-mode-btn active" data-tr-mode="single" title="Inspect one Secondary rep's chronological street route">📍 Rep Street Tour</button>
+                <button type="button" class="tr-mode-btn" data-tr-mode="team" title="See all Secondary GT reps, sales bubbles, heatmap & live territories across India">👥 Live Secondary Team</button>
+              </div>
               <label class="tr-field">Employee <select id="trEmployeeSelect"></select></label>
               <label class="tr-field">For Date
                 <div class="tr-date-row">
@@ -354,8 +450,26 @@
               </label>
             </div>
             <div class="tr-controls-right">
+              <select id="trBasemapSelect" class="tr-basemap-select" aria-label="Select realistic basemap style" title="Switch realistic map style">
+                <option value="liberty">🏙️ 3D Vector Map (Areas &amp; Buildings)</option>
+                <option value="bright">☀️ Crisp City Streets Vector</option>
+                <option value="hybrid">🛰️ Satellite + Roads &amp; Areas</option>
+                <option value="terrain">⛰️ Terrain Relief</option>
+                <option value="dark">🌙 Dark Command</option>
+                <option value="offline">🇮🇳 Offline India Atlas</option>
+              </select>
               <button type="button" class="button button-ghost" id="trOpenMissingEditorBtn">✎ Missing Data</button>
-              <button type="button" class="button button-primary" id="trPlayBtn">▶ Play Tour</button>
+              <div class="tr-playback-group">
+                <button type="button" class="button button-primary" id="trPlayBtn">▶ Play Tour</button>
+                <select id="trSpeedSelect" class="tr-speed-select" aria-label="Tour playback speed" title="Tour playback speed">
+                  <option value="1">1×</option>
+                  <option value="2" selected>2×</option>
+                  <option value="4">4×</option>
+                </select>
+                <label class="tr-follow-chk" title="Keep camera smoothly centered on the moving rep during Tour playback">
+                  <input type="checkbox" id="trFollowChk" checked /> 🎥 Follow
+                </label>
+              </div>
             </div>
           </div>
           <div class="tr-summary-legend">
@@ -376,8 +490,9 @@
               <select id="trStateJumpSelect" class="tr-state-jump" aria-label="Jump to an Indian state"><option value="">Jump to Indian State…</option></select>
             </div>
             <div class="tr-layer-group">
-              <label class="tr-tile-toggle" title="Snap blue route lines along the closest real driving streets instead of straight air lines"><input type="checkbox" data-tr-layer="roadRoute" checked> 🛣 Follow Streets</label>
-              <label class="tr-tile-toggle" title="Show OpenStreetMap street map tiles underneath the route (falls back to Offline India Map when offline)"><input type="checkbox" data-tr-layer="streetTiles" checked> Street Tiles</label>
+              <label class="tr-tile-toggle" title="Snap route lines along real driving streets instead of straight air lines"><input type="checkbox" data-tr-layer="roadRoute" checked> 🛣 Follow Streets</label>
+              <label class="tr-tile-toggle" title="Show Secondary sales & visit intensity heat glow"><input type="checkbox" data-tr-layer="heatmap" checked> 🔥 Sales Heat</label>
+              <label class="tr-tile-toggle" title="Show 100m GPS verification geofences & outlet storefront markers"><input type="checkbox" data-tr-layer="geofence" checked> 🎯 100m Geofence</label>
               <label><input type="checkbox" data-tr-layer="states" checked> States</label>
               <label><input type="checkbox" data-tr-layer="districts" checked> Districts</label>
               <label><input type="checkbox" data-tr-layer="cities" checked> Cities</label>
@@ -393,9 +508,20 @@
           </div>
           <div id="trPickBanner" class="tr-pick-banner hidden"></div>
           <div class="tr-map-viewport" id="trMapViewport">
+            <div id="trGlMap" class="tr-gl-map hidden" aria-label="3D interactive WebGL Secondary map"></div>
+            <div id="trTileLayer" class="tr-tile-layer" aria-hidden="true"></div>
+            <div class="tr-place-search-box" id="trPlaceSearchBox">
+              <div class="tr-place-input-wrap">
+                <span class="tr-place-ico">🔍</span>
+                <input type="search" id="trPlaceSearchInput" placeholder="Search city, area, market, pincode or outlet…" autocomplete="off" />
+                <button type="button" id="trPlaceClearBtn" class="tr-place-clear hidden" title="Clear search">✕</button>
+              </div>
+              <div id="trPlaceResults" class="tr-place-results hidden"></div>
+            </div>
             <div class="tr-zoom-stack" aria-label="Map zoom controls">
               <button type="button" id="trZoomIn" title="Zoom in">+</button>
               <button type="button" id="trZoomOut" title="Zoom out">−</button>
+              <button type="button" id="trPitchBtn" title="Toggle 3D Buildings Tilt (Ctrl+Drag to rotate)">3D</button>
               <button type="button" id="trZoomFit" title="Fit to route">⌖</button>
               <button type="button" id="trZoomIndia" title="View all India">IN</button>
             </div>
@@ -407,7 +533,9 @@
                 <text x="20" y="13" text-anchor="middle" font-size="7" font-weight="800" fill="#991b1b">N</text>
               </svg>
             </div>
-            <svg id="trMapSvg" class="tr-map-svg" role="img" aria-label="Interactive offline Indian travel route map"></svg>
+            <svg id="trMapSvg" class="tr-map-svg" role="img" aria-label="Interactive Secondary GT realistic field map"></svg>
+            <div id="trTourHud" class="tr-tour-hud hidden" aria-live="polite"></div>
+            <div id="trHoverTooltip" class="tr-hover-tooltip hidden" role="tooltip"></div>
             <div id="trMapPopup" class="tr-map-popup hidden" role="dialog" aria-label="Selected stop details"></div>
             <div class="tr-minimap-wrap" id="trMiniMapWrap" title="India Locator — click anywhere to jump">
               <svg id="trMiniMapSvg" class="tr-minimap-svg" width="132" height="148"></svg>
@@ -599,6 +727,27 @@
           </div>
         </div>
 
+        <!-- Playwright Auto-Download Panel -->
+        <div id="bizomAutoSyncBox" style="background:linear-gradient(135deg,#eff6ff 0%,#f0fdf4 100%);border:1px solid #bfdbfe;border-radius:10px;padding:12px 14px;margin-bottom:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div>
+              <strong style="font-size:13.5px;color:#0f172a;">🤖 Auto-Download All 8 Bizom Reports (Playwright)</strong>
+              <p class="muted" style="margin:2px 0 0;font-size:11.5px;">Visits <code>reports.bizom.in/reports/view/…</code> (5877, 8089, 3546, 6999 Zone-only, 6775, 3316, 3183, 13895), applies Zones &amp; Dates, saves into <code>data/</code>, syncs Supabase DB &amp; records log.</p>
+            </div>
+            <button type="button" class="button button-primary" id="pwRunSyncBtn" style="white-space:nowrap;">🚀 Ask &amp; Run Playwright Sync</button>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:12px;">
+            <label style="margin:0;display:flex;align-items:center;gap:5px;">From: <input type="date" id="pwFromDate" style="height:30px;padding:0 6px;border:1px solid #cbd5e1;border-radius:6px;width:auto;"></label>
+            <label style="margin:0;display:flex;align-items:center;gap:5px;">To: <input type="date" id="pwToDate" style="height:30px;padding:0 6px;border:1px solid #cbd5e1;border-radius:6px;width:auto;"></label>
+            <span style="font-weight:700;color:#334155;">Zones:</span>
+            <label style="margin:0;display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" class="pw-zone-chk" value="East" checked style="width:auto;margin:0;"> East</label>
+            <label style="margin:0;display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" class="pw-zone-chk" value="North" checked style="width:auto;margin:0;"> North</label>
+            <label style="margin:0;display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" class="pw-zone-chk" value="South" checked style="width:auto;margin:0;"> South</label>
+            <label style="margin:0;display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" class="pw-zone-chk" value="West" checked style="width:auto;margin:0;"> West</label>
+          </div>
+          <div id="pwLastLogSummary" style="margin-top:8px;font-size:11.5px;color:#334155;background:rgba(255,255,255,0.75);border:1px solid #e2e8f0;border-radius:6px;padding:6px 10px;">Loading Playwright automation log… (Or double-click <code>Sync Bizom Reports.bat</code>)</div>
+        </div>
+
         <!-- Bulk Drag & Drop Zone -->
         <div class="bulk-dropzone" id="bulkDropZone">
           <div class="dropzone-icon">📥</div>
@@ -748,7 +897,10 @@
       </div>
 
       <div class="modal-foot" style="justify-content: space-between;">
-        <button type="button" class="button button-ghost" id="resetToBundledBtn" title="Reload operational reports from Supabase database">↻ Reload from Supabase DB</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="button button-ghost" id="resetToBundledBtn" title="Reload operational reports from Supabase database">↻ Reload from Supabase DB</button>
+          <button type="button" class="button button-ghost" id="uploadGsheetSyncBtn" title="Write Secondary OrderReport values to Dec 26 tab in linked Google Sheet">📗 Write Dec 26 Google Sheet</button>
+        </div>
         <div style="display:flex;gap:10px;">
           <button type="button" class="button button-ghost" id="uploadDataCancel">Cancel</button>
           <button type="button" class="button button-primary" id="applyUploadDataBtn">✓ Apply &amp; Sync to Supabase DB</button>
@@ -757,11 +909,85 @@
     </div>
   </dialog>
 
+  <dialog id="gsheetSyncDialog" class="modal-dialog modal-dialog-wide" aria-labelledby="gsheetSyncTitle">
+    <div class="modal-shell">
+      <header class="modal-head">
+        <div>
+          <div class="eyebrow" style="color: #16a34a;">LINKED GOOGLE SHEET · SECONDARY GT (ORDER REPORT)</div>
+          <h2 id="gsheetSyncTitle">Write Secondary Orders to Google Sheet (Dec 26)</h2>
+          <p class="muted" style="margin:4px 0 0;font-size:12.5px;">Updates only daily date cells (<code>H..AP</code>) for Secondary employees on <strong>Dec 26</strong> using non-rejected <code>OrderReport</code> amounts — all Week, Total, Target, and Region formulas stay untouched.</p>
+        </div>
+        <button type="button" class="detail-close" id="gsheetSyncClose" aria-label="Close dialog">×</button>
+      </header>
+      <div class="modal-body" style="padding:18px 22px;display:flex;flex-direction:column;gap:14px;">
+        <div class="form-grid" style="grid-template-columns:1.4fr .6fr;gap:12px;">
+          <label>Linked Google Sheet URL
+            <div style="display:flex;gap:6px;align-items:center;">
+              <input type="url" id="gsheetUrlInput" style="flex:1" placeholder="https://docs.google.com/spreadsheets/d/.../edit">
+              <a id="gsheetOpenLink" href="https://docs.google.com/spreadsheets/d/1-N7P30kgMfyKTBIM5yw6f_bJCGsmn2tAVR57Rq6RRrA/edit?usp=sharing" target="_blank" rel="noopener" class="button button-ghost" style="white-space:nowrap;">Open Sheet ↗</a>
+            </div>
+          </label>
+          <label>Target Tab Name
+            <input type="text" id="gsheetTabInput" value="Dec 26" placeholder="Dec 26">
+          </label>
+        </div>
+
+        <div class="form-grid" style="grid-template-columns:1.4fr .6fr;gap:12px;align-items:end;">
+          <label>Apps Script Web App URL (for 1-click direct write from browser)
+            <input type="url" id="gsheetWebAppUrlInput" placeholder="https://script.google.com/macros/s/.../exec">
+          </label>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <button type="button" class="button button-ghost" id="toggleGsheetSetupBtn">⚙️ Setup Script</button>
+            <button type="button" class="button button-ghost" id="copyGsheetScriptBtn">📋 Copy Script</button>
+          </div>
+        </div>
+
+        <div id="gsheetScriptSetupBox" class="hidden" style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:12px 14px;font-size:12.5px;">
+          <strong>1-Time Setup inside your Google Sheet (takes ~30 seconds):</strong>
+          <ol style="margin:6px 0 8px 18px;line-height:1.55;">
+            <li>Open the Sheet → <b>Extensions → Apps Script</b>, paste the copied script (click <b>📋 Copy Script</b>), and press <b>Save</b>.</li>
+            <li>Click <b>Deploy → New deployment → Web app</b> → Execute as: <b>Me</b>, Who has access: <b>Anyone</b> → <b>Deploy</b>.</li>
+            <li>Copy the <code>https://script.google.com/macros/s/.../exec</code> URL, paste it above, and click <b>🚀 Write to Dec 26 Now</b>.</li>
+          </ol>
+          <pre id="gsheetScriptPreview" style="max-height:140px;overflow:auto;background:#0f172a;color:#e2e8f0;padding:10px;border-radius:8px;font-size:11px;margin:0;"></pre>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:8px 12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;margin:0;cursor:pointer;">
+            <input type="checkbox" id="gsheetAutoSyncChk" checked> Auto-write Dec 26 Sheet whenever OrderReport is uploaded
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;margin:0;">
+            Scope:
+            <select id="gsheetScopeSelect">
+              <option value="all">All OrderReport dates in Dec 26 cycle (26-Nov – 26-Dec)</option>
+              <option value="filtered">Respect dashboard Date From / Date To filters</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="gsheetPreviewSummary" class="kpi-grid" style="margin:0;"></div>
+        <div id="gsheetWeekCopyBar" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;"></div>
+        <div id="gsheetUnmatchedAlert" class="hidden" style="background:#fef3c7;border:1px solid #fde68a;color:#92400e;padding:8px 12px;border-radius:8px;font-size:12.5px;"></div>
+        <div class="table-wrap" style="max-height:240px;overflow:auto;"><table id="gsheetPreviewTable"></table></div>
+      </div>
+      <div class="modal-foot" style="justify-content: space-between;">
+        <span id="gsheetSyncStatusText" class="muted" style="font-size:12px;">Ready to write Secondary OrderReport values to Dec 26.</span>
+        <div style="display:flex;gap:10px;">
+          <button type="button" class="button button-ghost" id="gsheetSyncCancelBtn">Close</button>
+          <button type="button" class="button button-primary" id="pushGsheetNowBtn">🚀 Write to Dec 26 Sheet Now</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
   <div id="toastNotification" class="toast-notification hidden" role="status" aria-live="polite"></div>
   <script src="india-map-data.js?v=20261118d"></script>
-  <script src="supabase-sync.js?v=20261205db1"></script>
-  <script src="app.js?v=20261205db1"></script>
-  <script src="travel-route.js?v=20261118d"></script>
+  <script src="xlsx-export.js?v=20261205xlsx2"></script>
+  <script src="gsheet-sync.js?v=20261205gs3"></script>
+  <script src="supabase-sync.js?v=20261205db2"></script>
+  <script src="app.js?v=20261205pw2"></script>
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="travel-route.js?v=20261205gl3"></script>
 </body>
 </html>
 

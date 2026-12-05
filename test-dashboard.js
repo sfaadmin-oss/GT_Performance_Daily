@@ -716,7 +716,7 @@ suite('COMMON TEST 4: UI, Security, Sanitization & Performance Tests', (s) => {
       'kpiGrid', 'zoneChart', 'gradeChart', 'overviewTable', 'employeesTable',
       'visitsTable', 'attendanceTable', 'ordersTable', 'orderRegisterTable',
       'collectionsTable', 'performanceTable', 'stockAuditTable', 'ruleConfigForm',
-      'tertiaryKpis', 'tertiaryManagersTable', 'tertiaryPromotersTable', 'tertiaryAttendanceTable', 'efeActivityKpis', 'efeActivityTable', 'efeActivityCount', 'tertiaryOutletsTable', 'tertiarySalesTable', 'sendTertiarySnapshotBtn',
+      'tertiaryKpis', 'tertiaryManagersTable', 'tertiaryPromotersTable', 'tertiaryAttendanceTable', 'efeActivityKpis', 'efeActivityTable', 'efeActivityCount', 'exportEfeComplianceBtn', 'openGsheetSyncBtn', 'gsheetSyncDialog', 'pushGsheetNowBtn', 'view-orderBook', 'orderBookKpis', 'orderBookMainTable', 'orderBookRegionTable', 'orderBookStateTable', 'obPushGsheetNowBtn', 'tertiaryOutletsTable', 'tertiarySalesTable', 'sendTertiarySnapshotBtn',
       'stockAuditKpis', 'testerAuditTable', 'testerAuditCount', 'empStatusFilter', 'sendPerformanceSnapshotBtn',
       'view-employeeRegister', 'rosterNotifyBadge', 'addEmployeeBtn', 'exportRosterBtn', 'resetRosterBtn',
       'rosterAlertUnregistered', 'unregisteredCount', 'bulkOnboardBtn', 'unregisteredDetectedTable',
@@ -1006,6 +1006,80 @@ suite('COMMON TEST 4: UI, Security, Sanitization & Performance Tests', (s) => {
     assert(indexHtml.includes('supabase-sync.js'), 'index.html loads supabase-sync.js');
     assert(appSrc.includes('FieldPulseDB.loadAllReports') || appSrc.includes('db.loadAllReports'), 'app.js loads initial data from Supabase DB');
     assert(appSrc.includes('syncUploadedReportsToDbAndLocal'), 'app.js syncs uploads to Supabase DB');
+
+    const comp = app.getEfeComplianceExportData();
+    assertEquals(comp.headers.join('|'), ['EFE Code','Employee Name','City','Supervisor','ASM / ZSM','Master Status','Bizom Active (Any Activity)','Tertiary Sales','Tertiary Sales Value (MRP)','Stock Audit Evidence','Attendance','Attendance Days','Missing Activities'].join('|'), 'EFE Compliance export headers match exact requested format including City, Supervisor, and ASM / ZSM');
+    assertEquals(comp.summary.totalOnField, 121, 'All 121 EFEs included in EFE Compliance export');
+    assertEquals(Math.round(comp.summary.withoutGst * 1.18), comp.summary.totalSalesMrp, 'without gst equals MRP / 1.18');
+    assertEquals(comp.rows[0][0], 'EFE EMPLOYEE COMPLIANCE — SUMMARY', 'Summary section header matches exact template');
+    assertEquals(comp.rows[13][0], 'EFE EMPLOYEE COMPLIANCE — EMPLOYEE-WISE', 'Employee-wise section header matches exact template');
+    assert(indexHtml.includes('Cache-Control'), 'index.html includes no-cache headers for immediate refresh');
+    assert(indexHtml.includes('xlsx-export.js'), 'index.html loads color-coded XLSX exporter');
+    assert(appSrc.includes('hardRefreshApp') && appSrc.includes("cache:'reload'"), 'Hard refresh reloads app scripts/styles and DB state');
+
+    const xlsx = require('./xlsx-export.js');
+    global.FieldPulseXlsx = xlsx;
+    const actSheets = app.buildEfeComplianceXlsxSheets();
+    const actBytes = xlsx.buildXlsxBytes(actSheets);
+    assert(actBytes[0] === 0x50 && actBytes[1] === 0x4b && actBytes[2] === 0x03 && actBytes[3] === 0x04, 'EFE Compliance XLSX starts with valid PK ZIP header');
+    assertEquals(actSheets.length, 2, 'EFE Compliance XLSX has 2 sheets (EFE Compliance + Daily Activity Log)');
+
+    const tertSheets = app.buildTertiarySalesXlsxSheets();
+    const tertBytes = xlsx.buildXlsxBytes(tertSheets);
+    assert(tertBytes[0] === 0x50 && tertBytes[1] === 0x4b && tertBytes[2] === 0x03 && tertBytes[3] === 0x04, 'Tertiary Sales XLSX starts with valid PK ZIP header');
+    assertEquals(tertSheets.length, 2, 'Tertiary Sales XLSX has 2 sheets (Tertiary GT Matrix + Tertiary Transactions)');
+
+    const gs = require('./gsheet-sync.js');
+    const gsPayload = gs.buildDec26OrderReportPayload(app.state.orders, { canonicalNameFn: app.canonicalEmployeeName });
+    assertEquals(gsPayload.tabName, 'Dec 26', 'Google Sheet sync targets Dec 26 tab');
+    assertEquals(gsPayload.unmatchedEmployees.length, 0, 'All non-rejected OrderReport users map cleanly to Dec 26 employees');
+    assertEquals(gsPayload.totalAmount, 2045892, 'Dec 26 OrderReport sync total matches exact Secondary sheet total (₹20,45,892)');
+    assertEquals(gsPayload.totalTaxable, 1733807, 'Dec 26 taxable Ex-GST total matches Grand Total (₹17,33,807)');
+    assert(gsPayload.cellUpdates.every(u => !['K', 'S', 'AA', 'AI', 'AQ', 'AR', 'AS', 'AT', 'AU'].includes(u.col)), 'Never overwrites Week/Total/Target/Completion formula columns');
+
+    const rep = gs.buildDec26ReplicaModel(app.state.orders, { canonicalNameFn: app.canonicalEmployeeName });
+    assertEquals(rep.rows.length, 39, 'Order Book replica renders all 39 Dec 26 employees');
+    assertEquals(Math.round(rep.totals.total), 2045892, 'Order Book Total matches Dec 26 AS41 (₹20,45,892)');
+    assertEquals(rep.totals.target, 11399000, 'Order Book Target matches Dec 26 AT41 (₹1,13,99,000)');
+    assertEquals(Math.round(rep.totals.weeks[1]), 677147, 'Order Book Week 1 total matches Dec 26 K41 (₹6,77,147)');
+    assertEquals(Math.round(rep.totals.weeks[2]), 1368746, 'Order Book Week 2 total matches Dec 26 S41 (₹13,68,746)');
+    assertEquals(Math.round(rep.grandExGst.total), 1733807, 'Order Book Ex-GST Region Grand Total matches AS48 (₹17,33,807)');
+    assertEquals(Math.round(rep.stateTotal), 2045892, 'Order Book State/ASM Achieved total matches AZ19 (₹20,45,892)');
+    assertEquals(rep.stateTargetTotal, 11399000, 'Order Book 6-col State/ASM Target total matches AT41 (₹1,13,99,000)');
+    const obSheets = app.buildOrderBookXlsxSheets();
+    const obBytes = xlsx.buildXlsxBytes(obSheets);
+    assert(obBytes[0] === 0x50 && obBytes[1] === 0x4b && obBytes[2] === 0x03 && obBytes[3] === 0x04, 'Order Book XLSX starts with valid PK ZIP header');
+    const obXmlText = Buffer.from(obBytes).toString('utf8');
+    assert(obXmlText.includes('xSplit="7" ySplit="1" topLeftCell="H2" activePane="bottomRight" state="frozen"'), 'Dec 26 XLSX freezes Row 1 headers and Columns A-G (Employee)');
+    assert(obXmlText.includes('<autoFilter ref="A1:AO40"/>'), 'Dec 26 XLSX includes AutoFilter cell filters on A1:AO40');
+    assert(!obXmlText.includes('>Week 1<') && !obXmlText.includes('>Prod 5<'), 'Dec 26 XLSX hides Week and Prod columns cleanly as requested');
+    ['FFFFF2CC', 'FFE2EFDA', 'FFD9EAD3', 'FFDDEBF7', 'FFFCE4D6', 'FF1F3864', 'FF2E75B6', 'FFD9D9D9', 'FFD6DCE4'].forEach(hex => {
+      assert(obXmlText.includes(hex), `Dec 26 XLSX preserves exact sample color ${hex}`);
+    });
+    assert(obXmlText.includes('<mergeCell ref="A41:G41"/>') && obXmlText.includes('<mergeCell ref="AQ2:AQ5"/>') && obXmlText.includes('<mergeCell ref="AR6:AR9"/>'), 'Dec 26 XLSX includes exact Total and State/ASM zone merges');
+    ['obFreezePanesChk', 'obActiveDatesOnlyChk', 'obClearFiltersBtn', 'obCellFilterPopover', 'orderBookSheetWrap'].forEach(id => {
+      assert(indexHtml.includes(id), `index.html includes Order Book freeze/filter element #${id}`);
+    });
+    ['trModeToggle', 'trBasemapSelect', 'trSpeedSelect', 'trFollowChk', 'trTileLayer', 'trTourHud', 'trHoverTooltip', 'trGlMap', 'trPlaceSearchInput', 'trPlaceResults', 'trPitchBtn', 'maplibre-gl.js', 'maplibre-gl.css'].forEach(id => {
+      assert(indexHtml.includes(id), `index.html includes realistic dynamic Secondary map element ${id}`);
+    });
+    const trSrc = fs.readFileSync(path.resolve(__dirname, 'travel-route.js'), 'utf8');
+    assert(trSrc.includes('syncTileLayer') && trSrc.includes('buildTeamSnapshot') && trSrc.includes('animateViewTo') && trSrc.includes('requestAnimationFrame'), 'travel-route.js includes persistent tile engine, live team snapshot, camera transitions, and 60fps tour playback');
+    assert(trSrc.includes('syncGlLayers') && trSrc.includes('openfreemap.org/styles/liberty') && trSrc.includes('nominatim.openstreetmap.org/search'), 'travel-route.js includes MapLibre 3D WebGL vector engine and Nominatim place search');
+    assert(!trSrc.includes('basemaps.cartocdn.com'), 'travel-route.js uses zero-API-key Esri/OpenFreeMap/OSM basemaps (no Carto API KEY REQUIRED watermark)');
+    const cssSrc = fs.readFileSync(path.resolve(__dirname, 'styles.css'), 'utf8');
+    assert(!/\.tr-gl-(pin-wrap|team-marker)\s*\{[^}]*position\s*:\s*relative/i.test(cssSrc), 'styles.css does not override .maplibregl-marker position:absolute with position:relative on root marker elements');
+    assert(trSrc.includes('getTourFrameState') && trSrc.includes('tourCompleted'), 'travel-route.js enforces Attendance-to-EOD tour playback and completion HUD');
+
+    const pwCfg = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'automation/reports-config.json'), 'utf8'));
+    assertEquals(pwCfg.reports.length, 8, 'Playwright config covers all 8 Bizom operational reports');
+    assertEquals(pwCfg.reports.map(r => r.id).join(','), '5877,8089,3546,6999,6775,3316,3183,13895', 'Playwright report IDs match exact requested IDs');
+    assertEquals(pwCfg.reports.find(r => r.id === '6999')?.hasDateFilter, false, 'Outlet Master (6999) skips date filter and uses Zone only');
+    const pwMod = require('./automation/bizom-sync.js');
+    assert(typeof pwMod.resolvePlaywright === 'function' && pwMod.resolvePlaywright() !== null, 'Playwright package resolves cleanly for automation runner');
+    ['openBizomSyncBtn', 'bizomAutoSyncBox', 'pwRunSyncBtn', 'pwFromDate', 'pwToDate', 'pwLastLogSummary'].forEach(id => {
+      assert(indexHtml.includes(id), `index.html includes Playwright sync UI element #${id}`);
+    });
   });
 });
 

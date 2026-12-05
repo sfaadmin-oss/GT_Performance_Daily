@@ -252,7 +252,7 @@
   }
 
   async function fetchJson(url, opts = {}) {
-    const res = await fetch(url, opts);
+    const res = await fetch(url, Object.assign({ cache: 'no-store' }, opts));
     if (!res.ok) {
       const txt = await res.text().catch(() => '');
       throw new Error(`Supabase HTTP ${res.status}: ${txt.slice(0, 260)}`);

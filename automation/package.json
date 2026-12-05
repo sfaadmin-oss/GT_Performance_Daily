@@ -1,0 +1,14 @@
+{
+  "name": "bizom-report-sync",
+  "version": "1.0.0",
+  "description": "Playwright automation to download 8 Bizom operational reports, apply zones & dates, load into dashboard data/, and sync to Supabase DB.",
+  "private": true,
+  "scripts": {
+    "sync": "node bizom-sync.js",
+    "dry-run": "node bizom-sync.js --dry-run",
+    "inspect": "node bizom-sync.js --inspect"
+  },
+  "dependencies": {
+    "playwright": "^1.50.0"
+  }
+}
