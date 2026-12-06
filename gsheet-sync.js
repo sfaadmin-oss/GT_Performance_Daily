@@ -19,7 +19,7 @@
   const DEC26_ROSTER = [
     { row: 2, zone: 'West', state: 'Maharashtra', city: 'Mumbai', sr: 1, status: 'Active', desig: 'ZSM', name: 'Rashid Ansari', target: 0 },
     { row: 3, zone: 'West', state: 'Maharashtra', city: 'Mumbai', sr: 2, status: 'Active', desig: 'ASM', name: 'Aamir Qureshi', target: 500000 },
-    { row: 4, zone: 'West', state: 'Maharashtra', city: 'Mumbai', sr: 3, status: 'Active', desig: 'SO', name: 'Harishchandra', target: 400000 },
+    { row: 4, zone: 'West', state: 'Maharashtra', city: 'Mumbai', sr: 3, status: 'Active', desig: 'SO', name: 'Harishchandra Shinde', target: 400000 },
     { row: 5, zone: 'West', state: 'Maharashtra', city: 'Mumbai', sr: 4, status: 'Active', desig: 'ASE', name: 'Alok Shukla', target: 400000 },
     { row: 6, zone: 'West', state: 'Maharashtra', city: 'Pune', sr: 5, status: 'Active', desig: 'ASE', name: 'Rajesh Satpute', target: 250000 },
     { row: 7, zone: 'West', state: 'Maharashtra', city: 'Aurangabad', sr: 6, status: 'Active', desig: 'ASE', name: 'Mohammad Khalid', target: 300000 },
@@ -40,10 +40,10 @@
     { row: 22, zone: 'East', state: 'Assam', city: 'Guwahati', sr: 21, status: 'Active', desig: 'SO', name: 'Binoy Chaudary', target: 200000 },
     { row: 23, zone: 'East', state: 'Nagaland', city: 'Dimapur', sr: 22, status: 'Active', desig: 'SO', name: 'Ganesh Gupta', target: 300000 },
     { row: 24, zone: 'East', state: 'Delhi', city: 'CPC Canteen Delhi', sr: 23, status: 'Active', desig: 'SO', name: 'Shobha Thakur', target: 300000 },
-    { row: 25, zone: 'East', state: 'Uttar Pradesh', city: 'Lucknow', sr: 24, status: 'Active', desig: 'SO', name: 'Dhiraj Tandon', target: 300000 },
+    { row: 25, zone: 'East', state: 'Uttar Pradesh', city: 'Lucknow', sr: 24, status: 'Active', desig: 'SO', name: 'Dheeraj Tandon', target: 300000 },
     { row: 26, zone: 'South', state: 'Karnataka', city: 'Bangalore', sr: 25, status: 'Active', desig: 'ZSM', name: 'Arun Kumar', target: 400000 },
     { row: 27, zone: 'South', state: 'Tamil Nadu', city: 'Chennai', sr: 26, status: 'Active', desig: 'ASM', name: 'C Ramesh', target: 0 },
-    { row: 28, zone: 'South', state: 'Tamil Nadu', city: 'Salem', sr: 27, status: 'Active', desig: 'SO', name: 'Surya Kumar', target: 233000 },
+    { row: 28, zone: 'South', state: 'Tamil Nadu', city: 'Salem', sr: 27, status: 'Active', desig: 'SO', name: 'Suryakumar Madheswaran', target: 233000 },
     { row: 29, zone: 'South', state: 'Tamil Nadu', city: 'Chennai', sr: 28, status: 'Active', desig: 'SO', name: 'Venkatesh', target: 233000 },
     { row: 30, zone: 'South', state: 'Tamil Nadu', city: 'Chennai', sr: 29, status: 'Active', desig: 'SO', name: 'V Tamizh Azhagan', target: 233000 },
     { row: 31, zone: 'South', state: 'Andhra Pradesh', city: 'Visakhapatnam', sr: 30, status: 'Active', desig: 'ASM', name: 'Murali Krishna', target: 200000 },
@@ -121,14 +121,18 @@
   ];
 
   const EXTRA_ALIASES = {
-    'suryakumar madheswaran': 'surya kumar',
-    'madheswaran suryakumar': 'surya kumar',
-    'harishchandra shinde': 'harishchandra',
+    'surya kumar': 'suryakumar madheswaran',
+    'm suryakumar': 'suryakumar madheswaran',
+    'suryakumar madheswaran': 'suryakumar madheswaran',
+    'madheswaran suryakumar': 'suryakumar madheswaran',
+    'harishchandra': 'harishchandra shinde',
+    'harishchandra shinde': 'harishchandra shinde',
     'akbaruddin shaikh': 'akbaruddin shaikh',
     'akbaruddin': 'akbaruddin shaikh',
     'pravish jose': 'pravish jose',
     'umesh bhosale': 'umesh bhosale',
-    'dheeraj tandon': 'dhiraj tandon',
+    'dhiraj tandon': 'dheeraj tandon',
+    'dheeraj tandon': 'dheeraj tandon',
     'v tamizh azhagan': 'v tamizh azhagan'
   };
 

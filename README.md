@@ -57,14 +57,14 @@ A portable, zero-build Windows & browser executive workspace for auditing **Seco
 
 ## Automated Bizom Report Sync (Playwright)
 
-`automation/bizom-sync.js` navigates directly to `https://reports.bizom.in/reports/view/<id>` using an interactive authenticated Chrome/Edge profile, prompts for confirmation + **Date Range** + **Zones** (`East`, `North`, `South`, `West`), downloads all 8 reports, saves them to `data/`, syncs them to **Supabase**, and writes run logs (`automation/logs/bizom_sync_<timestamp>.log` and `latest_run.json`).
+`automation/bizom-sync.js` first opens `https://incredibleindriya.bizom.in/users/ajaxuserindex`, waits for you to sign in if needed, activates Reports SSO via `https://incredibleindriya.bizom.in/users/apiReportsLogin`, and then navigates to `https://reports.bizom.in/reports/view/<id>` using the persistent Chrome/Edge profile. It prompts for confirmation + **Date Range** + **Zones** (`East`, `North`, `South`, `West`), downloads all 8 reports, saves them to `data/`, syncs them to **Supabase**, and writes run logs (`automation/logs/bizom_sync_<timestamp>.log` and `latest_run.json`).
 
 ### Configured Reports (`automation/reports-config.json`)
 
 | Report ID | Name | Target File | Filters Applied | Supabase Mode |
 | :--- | :--- | :--- | :--- | :--- |
 | `5877` | Outlet Time Spent | `data/outlet_time_spent.csv` | Zones + Date Range | `upsert` |
-| `8089` | User Performance | `data/UserPerformance.csv` | Zones + Date Range | `upsert` |
+| `8054` | User Performance | `data/UserPerformance.csv` | Zones + Date Range | `upsert` |
 | `3546` | Attendance & EOD | `data/Attendance.csv` | Zones + Date Range | `upsert` |
 | `6999` | Outlet Master | `data/outlet_master.csv` | **Zone only** (`hasDateFilter: false`) | `replace` |
 | `6775` | Order Report | `data/OrderReport.csv` | Zones + Date Range | `replace` |

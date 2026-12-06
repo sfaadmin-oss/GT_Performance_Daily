@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 /* Bizom Field Pulse — Automated 8-Report Playwright Sync & Loader
- * Visits https://reports.bizom.in/reports/index and /reports/view/<id> for:
- *   5877 (Outlet Time Spent), 8089 (User Performance), 3546 (Attendance & EOD),
+ * Authenticates via https://incredibleindriya.bizom.in/users/ajaxuserindex,
+ * activates Reports SSO via https://incredibleindriya.bizom.in/users/apiReportsLogin,
+ * then visits https://reports.bizom.in/reports/view/<id> for:
+ *   5877 (Outlet Time Spent), 8054 (User Performance), 3546 (Attendance & EOD),
  *   6999 (Outlet Master - Zone only), 6775 (Order Report), 3316 (Stock at Outlet),
  *   3183 (Collection Report), 13895 (Tertiary Sales)
  * Applies Zone (East, North, South, West) + Date filters, downloads CSVs, saves to data/,
@@ -186,6 +188,8 @@ async function promptRunOptions(cli, cfg) {
   const cdpUrl = (inBrowser === '2' || (cli.cdp && inBrowser !== '1')) ? (cli.cdp || 'http://127.0.0.1:9222') : '';
 
   console.log('\n--- Run Plan Summary ---');
+  console.log(`  Login Portal : ${cfg.loginUrl || 'https://incredibleindriya.bizom.in/users/ajaxuserindex'}`);
+  console.log(`  Reports SSO  : ${cfg.reportsLoginUrl || 'https://incredibleindriya.bizom.in/users/apiReportsLogin'}`);
   console.log(`  Portal Index : ${cfg.indexUrl}`);
   console.log(`  Date Range   : ${fromDate} to ${toDate} (skipped automatically for 6999 Outlet Master)`);
   console.log(`  Zones        : ${zones.join(', ')}`);
@@ -228,34 +232,88 @@ async function openBrowserContext(pw, cdpUrl, log) {
   throw new Error('Could not launch Chrome or Edge for Playwright. Ensure Chrome/Edge is installed.');
 }
 
-async function ensureAuthenticated(page, indexUrl, log) {
-  log('INFO', `Opening Bizom Reports Index: ${indexUrl}`);
-  await page.goto(indexUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
-  await page.waitForTimeout(1500);
+async function ensureAuthenticated(context, page, cfg, log) {
+  const loginUrl = cfg.loginUrl || 'https://incredibleindriya.bizom.in/users/ajaxuserindex';
+  const reportsLoginUrl = cfg.reportsLoginUrl || 'https://incredibleindriya.bizom.in/users/apiReportsLogin';
+  const indexUrl = cfg.indexUrl || 'https://reports.bizom.in/reports/index';
 
-  const needsLogin = async () => {
-    const u = page.url().toLowerCase();
-    if (/login|signin|auth|sso|account/.test(u)) return true;
-    const pwdCount = await page.locator('input[type="password"]:visible').count().catch(() => 0);
+  const isLoginRequired = async p => {
+    const u = (p.url() || '').toLowerCase();
+    if (/\/users\/login|\/login\b|signin|sso\/login|\/auth\//i.test(u)) return true;
+    const pwdCount = await p.locator('input[type="password"]:visible').count().catch(() => 0);
     return pwdCount > 0;
   };
 
-  if (await needsLogin()) {
+  log('INFO', `Opening Bizom Login Portal: ${loginUrl}`);
+  await page.goto(loginUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
+  await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(1500);
+
+  if (await isLoginRequired(page)) {
+    await page.bringToFront().catch(() => {});
     log('WARN', 'Bizom login screen detected! Please sign in manually inside the opened browser window (waiting up to 5 minutes)...');
     const deadline = Date.now() + 300000;
     while (Date.now() < deadline) {
       await page.waitForTimeout(2000);
-      if (!(await needsLogin()) && page.url().toLowerCase().includes('reports.bizom.in')) {
-        log('INFO', `Authenticated successfully! Current URL: ${page.url()}`);
+      const u = (page.url() || '').toLowerCase();
+      if (!(await isLoginRequired(page)) && (u.includes('incredibleindriya.bizom.in') || u.includes('reports.bizom.in'))) {
+        log('INFO', `Bizom portal login completed! Current URL: ${page.url()}`);
         break;
       }
     }
-    if (await needsLogin()) {
+    if (await isLoginRequired(page)) {
       throw new Error('Timed out waiting for Bizom login.');
     }
+    await page.waitForTimeout(1000);
   } else {
-    log('INFO', `Already signed in on Bizom (${page.url()})`);
+    log('INFO', `Already signed in on Bizom portal (${page.url()})`);
   }
+
+  let activePage = page;
+  log('INFO', `Activating Reports SSO via: ${reportsLoginUrl}`);
+  const popupPromise = context.waitForEvent('page', { timeout: 6000 }).catch(() => null);
+  await activePage.goto(reportsLoginUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
+  const popup = await popupPromise;
+  if (popup) {
+    await popup.waitForLoadState('domcontentloaded', { timeout: 30000 }).catch(() => {});
+    activePage = popup;
+    log('INFO', `Reports SSO opened new tab: ${activePage.url()}`);
+  }
+
+  const ssoDeadline = Date.now() + 20000;
+  while (Date.now() < ssoDeadline) {
+    const u = (activePage.url() || '').toLowerCase();
+    if (u.includes('reports.bizom.in') && !(await isLoginRequired(activePage))) {
+      break;
+    }
+    if (await isLoginRequired(activePage)) {
+      await activePage.bringToFront().catch(() => {});
+      log('WARN', 'Login required after apiReportsLogin. Please sign in inside the opened browser window (waiting up to 5 minutes)...');
+      const retryDeadline = Date.now() + 300000;
+      while (Date.now() < retryDeadline) {
+        await activePage.waitForTimeout(2000);
+        if (!(await isLoginRequired(activePage))) break;
+      }
+      if (await isLoginRequired(activePage)) {
+        throw new Error('Timed out waiting for Bizom login after apiReportsLogin.');
+      }
+      await activePage.goto(reportsLoginUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
+      continue;
+    }
+    await activePage.waitForTimeout(500);
+  }
+
+  await activePage.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
+  if (!(activePage.url() || '').toLowerCase().includes('reports.bizom.in')) {
+    log('INFO', `Opening Bizom Reports Index: ${indexUrl}`);
+    await activePage.goto(indexUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    await activePage.waitForTimeout(1500);
+  }
+  if (await isLoginRequired(activePage)) {
+    throw new Error(`Reports SSO failed — still on login page (${activePage.url()}).`);
+  }
+  log('INFO', `Reports SSO active! Authenticated on: ${activePage.url()}`);
+  return activePage;
 }
 
 async function inspectReportDom(page) {
@@ -278,6 +336,11 @@ async function inspectReportDom(page) {
 
 async function applyZoneFilters(page, zones, overrideSel, log) {
   if (!zones || !zones.length) return { applied: [], skipped: [] };
+  const wantLower = zones.map(z => z.toLowerCase());
+  const matchesZone = txt => {
+    const t = String(txt || '').trim().toLowerCase();
+    return wantLower.some(w => t === w || t === `${w} zone`);
+  };
 
   // 1. Scroll filters into view
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -290,10 +353,10 @@ async function applyZoneFilters(page, zones, overrideSel, log) {
       if (tag === 'SELECT') {
         const picked = await el.evaluate((sel, wantZones) => {
           const matched = [];
-          const wantLower = wantZones.map(z => z.toLowerCase());
+          const wLower = wantZones.map(z => z.toLowerCase());
           for (const opt of sel.options) {
             const t = opt.text.trim().toLowerCase();
-            if (wantLower.some(w => t === w || t.includes(w))) {
+            if (wLower.some(w => t === w || t.includes(w))) {
               opt.selected = true;
               matched.push(opt.text.trim());
             }
@@ -306,24 +369,102 @@ async function applyZoneFilters(page, zones, overrideSel, log) {
     }
   }
 
-  // 3. Auto-detect <select> having Zone options (East / North / South / West)
+  // 3. Bizom Virtual Select (#zones.vscomp-ele, used on e.g. 5877 Outlet Time Spent)
+  const vsZone = page.locator('#zones.vscomp-ele, #zonesdiv .vscomp-ele').first();
+  if (await vsZone.count().catch(() => 0)) {
+    const clearBtn = vsZone.locator('.vscomp-clear-button').first();
+    if (await clearBtn.isVisible().catch(() => false)) {
+      await clearBtn.click().catch(() => {});
+      await page.waitForTimeout(250);
+    }
+    const isOpen = await vsZone.evaluate(n => n.classList.contains('pop-comp-active') || n.classList.contains('focused')).catch(() => false);
+    const firstOpt = vsZone.locator('.vscomp-option').first();
+    if (!isOpen || !(await firstOpt.isVisible().catch(() => false))) {
+      await vsZone.locator('.vscomp-toggle-button').first().click().catch(() => {});
+      await firstOpt.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
+    }
+
+    const optLoc = vsZone.locator('.vscomp-option');
+    const optCount = await optLoc.count().catch(() => 0);
+    const applied = [];
+    for (let i = 0; i < optCount; i++) {
+      const opt = optLoc.nth(i);
+      const label = (await opt.locator('.vscomp-option-text').first().innerText().catch(() => opt.innerText().catch(() => ''))).trim();
+      const isSelected = await opt.evaluate(n => n.classList.contains('selected') || n.getAttribute('aria-selected') === 'true').catch(() => false);
+      if (matchesZone(label)) {
+        if (!isSelected) {
+          await opt.click().catch(() => {});
+          await page.waitForTimeout(120);
+        }
+        applied.push(label);
+      } else if (isSelected) {
+        await opt.click().catch(() => {});
+        await page.waitForTimeout(120);
+      }
+    }
+    await page.keyboard.press('Escape').catch(() => {});
+    await page.waitForTimeout(700);
+    return {
+      applied,
+      skipped: zones.filter(z => !applied.some(a => a.toLowerCase().includes(z.toLowerCase())))
+    };
+  }
+
+  // 4. Bizom Bootstrap Multiselect (#zonesdiv button.multiselect, used on 8054/3546/6999/6775/3316/3183/13895)
+  const bsTrigger = page.locator('#zonesdiv button.multiselect').first();
+  if (await bsTrigger.count().catch(() => 0)) {
+    await bsTrigger.click().catch(() => {});
+    await page.waitForTimeout(300);
+    const items = page.locator('#zonesdiv ul.multiselect-container li:not(.multiselect-filter):not(.multiselect-all)');
+    const itemCount = await items.count().catch(() => 0);
+    const applied = [];
+    for (let i = 0; i < itemCount; i++) {
+      const li = items.nth(i);
+      const chk = li.locator('input[type="checkbox"]').first();
+      if (!(await chk.count().catch(() => 0))) continue;
+      const label = (await li.locator('label').first().innerText().catch(() => '')).trim();
+      const checked = await chk.isChecked().catch(() => false);
+      if (matchesZone(label)) {
+        if (!checked) {
+          await li.locator('label').first().click().catch(() => chk.click().catch(() => {}));
+          await page.waitForTimeout(120);
+        }
+        applied.push(label);
+      } else if (checked) {
+        await li.locator('label').first().click().catch(() => chk.click().catch(() => {}));
+        await page.waitForTimeout(120);
+      }
+    }
+    if (await bsTrigger.getAttribute('aria-expanded').catch(() => '') === 'true') {
+      await bsTrigger.click().catch(() => page.keyboard.press('Escape').catch(() => {}));
+    } else {
+      await page.keyboard.press('Escape').catch(() => {});
+    }
+    await page.waitForTimeout(700);
+    return {
+      applied,
+      skipped: zones.filter(z => !applied.some(a => a.toLowerCase().includes(z.toLowerCase())))
+    };
+  }
+
+  // 5. Generic <select> fallback
   const selectRes = await page.evaluate(wantZones => {
-    const wantLower = wantZones.map(z => z.toLowerCase());
+    const wLower = wantZones.map(z => z.toLowerCase());
     const selects = [...document.querySelectorAll('select')];
     for (const sel of selects) {
       const meta = `${sel.id} ${sel.name} ${sel.className}`.toLowerCase();
       const opts = [...sel.options];
       const matchesZoneName = /zone|region/i.test(meta);
-      const zoneOptHits = opts.filter(o => wantLower.some(w => o.text.trim().toLowerCase() === w));
+      const zoneOptHits = opts.filter(o => wLower.some(w => o.text.trim().toLowerCase() === w));
       if (!matchesZoneName && zoneOptHits.length < 2) continue;
 
       const picked = [];
       for (const opt of opts) {
         const txt = opt.text.trim().toLowerCase();
-        if (wantLower.some(w => txt === w || txt === `${w} zone`)) {
+        if (wLower.some(w => txt === w || txt === `${w} zone`)) {
           opt.selected = true;
           picked.push(opt.text.trim());
-        } else if (sel.multiple && /all/i.test(txt) && zoneOptHits.length > 0) {
+        } else if (sel.multiple && (/all/i.test(txt) || txt === 'test') && zoneOptHits.length > 0) {
           opt.selected = false;
         }
       }
@@ -338,7 +479,6 @@ async function applyZoneFilters(page, zones, overrideSel, log) {
   }, zones);
 
   if (selectRes.found && selectRes.picked.length) {
-    // Also sync Bootstrap multiselect / Select2 visual dropdowns if present
     await page.waitForTimeout(300);
     return {
       applied: selectRes.picked,
@@ -346,31 +486,7 @@ async function applyZoneFilters(page, zones, overrideSel, log) {
     };
   }
 
-  // 4. Fallback: Click dropdown button labeled Zone / Select Zone & check matching labels
-  const appliedUi = [];
-  const zoneTrigger = page.locator('button:has-text("Zone"), .multiselect:has-text("Zone"), [aria-label*="Zone" i], .select2-selection:has-text("Zone")').first();
-  if (await zoneTrigger.count().catch(() => 0)) {
-    await zoneTrigger.click().catch(() => {});
-    await page.waitForTimeout(300);
-    for (const z of zones) {
-      const opt = page.locator(`label:has-text("${z}"), li:has-text("${z}") input[type="checkbox"], .select2-results__option:has-text("${z}")`).first();
-      if (await opt.count().catch(() => 0)) {
-        const tag = await opt.evaluate(n => n.tagName).catch(() => '');
-        if (tag === 'INPUT') {
-          const checked = await opt.isChecked().catch(() => false);
-          if (!checked) await opt.check().catch(() => opt.click());
-        } else {
-          await opt.click().catch(() => {});
-        }
-        appliedUi.push(z);
-      }
-    }
-    await page.keyboard.press('Escape').catch(() => {});
-  }
-  return {
-    applied: appliedUi,
-    skipped: zones.filter(z => !appliedUi.includes(z))
-  };
+  return { applied: [], skipped: zones };
 }
 
 async function applyDateFilter(page, fromIso, toIso, overrideSel) {
@@ -388,6 +504,58 @@ async function applyDateFilter(page, fromIso, toIso, overrideSel) {
     const valStr = `${fromSlash} - ${toSlash}`;
     await page.fill(overrideSel.dateRangeSelector, valStr);
     return { mode: 'override-range', text: valStr };
+  }
+
+  // Bizom DateRangePicker trigger (#reportrange0 + hidden #fromdate0 / #todate0)
+  const reportRange = page.locator('#reportrange0, .daterange').first();
+  if (await reportRange.count().catch(() => 0)) {
+    await reportRange.click().catch(() => {});
+    await page.waitForTimeout(250);
+
+    const drpRes = await page.evaluate(({ fromIso, toIso }) => {
+      const el = document.querySelector('#reportrange0') || document.querySelector('.daterange');
+      const $ = window.jQuery;
+      const drp = ($ && el) ? $(el).data('daterangepicker') : null;
+      const fromHidden = document.querySelector('#fromdate0');
+      const toHidden = document.querySelector('#todate0');
+      const span = el ? el.querySelector('span') : null;
+      if (drp) {
+        const s = window.moment ? window.moment(fromIso, 'YYYY-MM-DD') : new Date(`${fromIso}T00:00:00`);
+        const e = window.moment ? window.moment(toIso, 'YYYY-MM-DD') : new Date(`${toIso}T00:00:00`);
+        drp.setStartDate(s);
+        drp.setEndDate(e);
+        if (typeof drp.updateView === 'function') drp.updateView();
+        if (typeof drp.updateCalendars === 'function') drp.updateCalendars();
+        if (typeof drp.clickApply === 'function') {
+          drp.clickApply();
+        } else {
+          if (typeof drp.callback === 'function') drp.callback(drp.startDate, drp.endDate, 'Custom Range');
+          if (typeof drp.cb === 'function') drp.cb(drp.startDate, drp.endDate, 'Custom Range');
+          if ($) $(el).trigger('apply.daterangepicker', drp);
+        }
+        return {
+          applied: true,
+          mode: 'bizom-daterangepicker',
+          text: (span && span.textContent.trim()) || `${fromIso} to ${toIso}`
+        };
+      }
+      if (fromHidden) fromHidden.value = fromIso;
+      if (toHidden) toHidden.value = toIso;
+      if (span) span.textContent = `${fromIso} to ${toIso}`;
+      return {
+        applied: Boolean(fromHidden && toHidden),
+        mode: 'bizom-hidden-dates',
+        text: span ? span.textContent.trim() : `${fromIso} to ${toIso}`
+      };
+    }, { fromIso, toIso });
+
+    const applyRangeBtn = page.locator('.daterangepicker:visible button.applyBtn').first();
+    if (await applyRangeBtn.isVisible().catch(() => false)) {
+      await applyRangeBtn.click().catch(() => {});
+    }
+    await page.keyboard.press('Escape').catch(() => {});
+    await page.waitForTimeout(250);
+    if (drpRes && drpRes.applied) return drpRes;
   }
 
   const res = await page.evaluate(({ fromIso, toIso, fromSlash, toSlash, fromDash, toDash }) => {
@@ -458,37 +626,67 @@ async function applyDateFilter(page, fromIso, toIso, overrideSel) {
 }
 
 async function triggerDownloadAndSave(page, rep, overrideSel, log) {
-  // Click Apply/Generate/Submit first if present and separate from Download
-  const applyBtn = page.locator(overrideSel?.applySelector || 'button:has-text("Apply"), button:has-text("Search"), button:has-text("View"), button:has-text("Generate"), input[type="submit"][value*="Apply" i], input[type="submit"][value*="Submit" i]').first();
-  if (await applyBtn.count().catch(() => 0)) {
-    const visible = await applyBtn.isVisible().catch(() => false);
+  // 1. Click #reportsUpdateButton (handling potential paginator overlap on 5877) and wait for viewreportJson
+  const updateBtn = page.locator(overrideSel?.applySelector || '#reportsUpdateButton, button:has-text("Update"), button:has-text("Apply"), button:has-text("Search"), button:has-text("View"), button:has-text("Generate"), input[type="submit"][value*="Apply" i], input[type="submit"][value*="Submit" i]').first();
+  if (await updateBtn.count().catch(() => 0)) {
+    const visible = await updateBtn.isVisible().catch(() => false);
     if (visible) {
-      await applyBtn.click().catch(() => {});
-      await page.waitForTimeout(1800);
+      const respPromise = page.waitForResponse(
+        r => r.url().includes('viewreportJson') && r.status() === 200,
+        { timeout: 25000 }
+      ).catch(() => null);
+      const box = await updateBtn.boundingBox().catch(() => null);
+      try {
+        if (box && box.height > 20) {
+          // Click lower half of #reportsUpdateButton to avoid <nav aria-label="paginator"> overlap on 5877
+          await updateBtn.click({ position: { x: box.width / 2, y: Math.max(box.height - 6, 24) }, timeout: 5000 });
+        } else {
+          await updateBtn.click({ timeout: 5000 });
+        }
+      } catch {
+        await updateBtn.evaluate(el => el.click());
+      }
+      await respPromise;
+      await page.waitForTimeout(1200);
+      log('INFO', `[${rep.id}] Updated report grid with selected filters`);
     }
   }
 
-  // Locate Download / Export CSV button
-  const dlSelector = overrideSel?.downloadSelector || 'a:has-text("Download"), button:has-text("Download"), a:has-text("Export"), button:has-text("Export"), button:has-text("CSV"), a[href*="download" i], a[href*="export" i], .download-btn, #downloadBtn';
-  const dlCandidates = page.locator(dlSelector);
-  const cnt = await dlCandidates.count().catch(() => 0);
-  if (!cnt) {
-    throw new Error(`No Download / Export button found on /reports/view/${rep.id}`);
-  }
+  // 2. Bizom Download flow: open #option-dropdown -> click #downloadReportIcon a (async generation -> download)
+  const downloadPromise = page.waitForEvent('download', { timeout: 180000 });
+  const optionToggle = page.locator('#option-dropdown').first();
+  const bizomDlLink = page.locator(overrideSel?.downloadSelector || '#downloadReportIcon a, a[onclick*="downloadReport" i]').first();
 
-  let targetBtn = dlCandidates.first();
-  for (let i = 0; i < cnt; i++) {
-    const item = dlCandidates.nth(i);
-    if (await item.isVisible().catch(() => false)) {
-      const txt = (await item.innerText().catch(() => '')).toLowerCase();
-      targetBtn = item;
-      if (/csv|download/i.test(txt)) break;
+  if (await optionToggle.count().catch(() => 0) && await bizomDlLink.count().catch(() => 0)) {
+    if (!(await bizomDlLink.isVisible().catch(() => false))) {
+      await optionToggle.click();
+      await bizomDlLink.waitFor({ state: 'visible', timeout: 5000 });
     }
+    await bizomDlLink.click();
+    log('INFO', `[${rep.id}] Clicked Download in Options dropdown; waiting for Bizom report generation & file download...`);
+  } else {
+    // Generic fallback
+    const dlSelector = overrideSel?.downloadSelector || 'a:has-text("Download"), button:has-text("Download"), a:has-text("Export"), button:has-text("Export"), button:has-text("CSV"), a[href*="download" i], a[href*="export" i], .download-btn, #downloadBtn';
+    const dlCandidates = page.locator(dlSelector);
+    const cnt = await dlCandidates.count().catch(() => 0);
+    if (!cnt) {
+      throw new Error(`No Download / Export button found on /reports/view/${rep.id}`);
+    }
+
+    let targetBtn = dlCandidates.first();
+    for (let i = 0; i < cnt; i++) {
+      const item = dlCandidates.nth(i);
+      if (await item.isVisible().catch(() => false)) {
+        const txt = (await item.innerText().catch(() => '')).toLowerCase();
+        targetBtn = item;
+        if (/csv|download/i.test(txt)) break;
+      }
+    }
+
+    await targetBtn.scrollIntoViewIfNeeded().catch(() => {});
+    await targetBtn.click();
   }
 
-  const downloadPromise = page.waitForEvent('download', { timeout: 90000 });
-  await targetBtn.scrollIntoViewIfNeeded().catch(() => {});
-  await targetBtn.click();
   const download = await downloadPromise;
 
   const suggested = download.suggestedFilename() || `${rep.id}.csv`;
@@ -542,6 +740,7 @@ async function run() {
   }
 
   if (cli.dryRun) {
+    logger.log('DRY-RUN', `Would authenticate via ${cfg.loginUrl || 'https://incredibleindriya.bizom.in/users/ajaxuserindex'} -> SSO via ${cfg.reportsLoginUrl || 'https://incredibleindriya.bizom.in/users/apiReportsLogin'}`);
     for (const r of plan.reports) {
       logger.log('DRY-RUN', `Would open ${cfg.baseViewUrl}${r.id} -> Zones [${plan.zones.join(', ')}] -> ${r.hasDateFilter ? `Dates ${plan.fromDate}..${plan.toDate}` : 'No Date Filter'} -> Save data/${r.file}${plan.syncSupabase ? ' -> Sync Supabase' : ''}`);
     }
@@ -557,8 +756,8 @@ async function run() {
 
   try {
     browserCtx = await openBrowserContext(pw, plan.cdpUrl, logger.log);
-    const page = browserCtx.context.pages()[0] || await browserCtx.context.newPage();
-    await ensureAuthenticated(page, cfg.indexUrl, logger.log);
+    let page = browserCtx.context.pages()[0] || await browserCtx.context.newPage();
+    page = await ensureAuthenticated(browserCtx.context, page, cfg, logger.log);
 
     for (const rep of plan.reports) {
       const rStart = Date.now();

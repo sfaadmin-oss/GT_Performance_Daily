@@ -1073,7 +1073,7 @@ suite('COMMON TEST 4: UI, Security, Sanitization & Performance Tests', (s) => {
 
     const pwCfg = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'automation/reports-config.json'), 'utf8'));
     assertEquals(pwCfg.reports.length, 8, 'Playwright config covers all 8 Bizom operational reports');
-    assertEquals(pwCfg.reports.map(r => r.id).join(','), '5877,8089,3546,6999,6775,3316,3183,13895', 'Playwright report IDs match exact requested IDs');
+    assertEquals(pwCfg.reports.map(r => r.id).join(','), '5877,8054,3546,6999,6775,3316,3183,13895', 'Playwright report IDs match exact requested IDs');
     assertEquals(pwCfg.reports.find(r => r.id === '6999')?.hasDateFilter, false, 'Outlet Master (6999) skips date filter and uses Zone only');
     const pwMod = require('./automation/bizom-sync.js');
     assert(typeof pwMod.resolvePlaywright === 'function' && pwMod.resolvePlaywright() !== null, 'Playwright package resolves cleanly for automation runner');

@@ -1,4 +1,6 @@
 {
+  "loginUrl": "https://incredibleindriya.bizom.in/users/ajaxuserindex",
+  "reportsLoginUrl": "https://incredibleindriya.bizom.in/users/apiReportsLogin",
   "indexUrl": "https://reports.bizom.in/reports/index",
   "baseViewUrl": "https://reports.bizom.in/reports/view/",
   "defaultZones": ["East", "North", "South", "West"],
@@ -13,7 +15,7 @@
       "syncMode": "upsert"
     },
     {
-      "id": "8089",
+      "id": "8054",
       "key": "performance",
       "name": "User Performance",
       "file": "UserPerformance.csv",

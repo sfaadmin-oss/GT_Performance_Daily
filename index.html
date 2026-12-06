@@ -1,18 +1,19 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
   <title>Bizom Field Compliance | EZE</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-  <link rel="stylesheet" href="styles.css?v=20261205gl2">
+  <link rel="stylesheet" href="styles.css?v=20261206resp">
 </head>
 <body>
   <div class="app-shell">
-    <aside class="sidebar">
-      <div class="brand"><div class="brand-mark">E</div><div><strong>FIELD PULSE</strong><span>BIZOM COMPLIANCE</span></div></div>
+    <div id="mobileNavBackdrop" class="mobile-nav-backdrop hidden" aria-hidden="true"></div>
+    <aside class="sidebar" id="appSidebar" aria-label="Workspace navigation">
+      <div class="brand"><div class="brand-mark">E</div><div><strong>FIELD PULSE</strong><span>BIZOM COMPLIANCE</span></div><button type="button" id="mobileNavClose" class="mobile-nav-close" aria-label="Close navigation menu">×</button></div>
       <div class="side-label">SECONDARY GT (FIELD FORCE)</div>
       <button class="nav-item active" data-view="overview" title="Daily Compliance Overview"><span>▦</span> Overview</button>
       <button class="nav-item" data-view="performance" title="Sales Force Field Performance"><span>📈</span> Performance</button>
@@ -34,10 +35,13 @@
     </aside>
     <main class="main-content">
       <header class="topbar">
-        <div>
-          <div class="eyebrow">FIELD OPERATIONS / COMPLIANCE</div>
-          <h1 id="pageTitle">Daily compliance overview</h1>
-          <p id="pageSubtitle">Verify field activity against the agreed operating rules.</p>
+        <div class="topbar-title-row">
+          <button type="button" id="mobileNavToggle" class="mobile-nav-toggle" aria-label="Open navigation menu" aria-expanded="false" aria-controls="appSidebar">☰</button>
+          <div>
+            <div class="eyebrow">FIELD OPERATIONS / COMPLIANCE</div>
+            <h1 id="pageTitle">Daily compliance overview</h1>
+            <p id="pageSubtitle">Verify field activity against the agreed operating rules.</p>
+          </div>
         </div>
         <div class="top-actions">
           <button type="button" class="freshness-pill pill-warning hidden" id="freshnessBadgeBtn" title="Review operational data freshness & upload fresh reports">
@@ -129,13 +133,19 @@
         <div class="kpi-grid" id="tertiaryKpis"></div>
 
         <div class="tertiary-subnav-panel panel">
-          <div class="subtab-bar">
-            <button type="button" class="subtab-btn active" data-tert-tab="managers">👥 Field Supervision & ASMs</button>
-            <button type="button" class="subtab-btn" data-tert-tab="promoters">💄 In-Store Promoters (EFEs)</button>
-            <button type="button" class="subtab-btn" data-tert-tab="attendance">📅 Promoter Attendance</button>
-            <button type="button" class="subtab-btn" data-tert-tab="activity">✅ EFE Activity</button>
-            <button type="button" class="subtab-btn" data-tert-tab="outlets">🏬 Retail Counter Stores</button>
-            <button type="button" class="subtab-btn" data-tert-tab="sales">🧾 Counter Sales Log</button>
+          <div class="tertiary-subnav-row">
+            <div class="subtab-bar">
+              <button type="button" class="subtab-btn active" data-tert-tab="managers">👥 Field Supervision & ASMs</button>
+              <button type="button" class="subtab-btn" data-tert-tab="promoters">💄 In-Store Promoters (EFEs)</button>
+              <button type="button" class="subtab-btn" data-tert-tab="attendance">📅 Promoter Attendance</button>
+              <button type="button" class="subtab-btn" data-tert-tab="activity">✅ EFE Activity</button>
+              <button type="button" class="subtab-btn" data-tert-tab="outlets">🏬 Retail Counter Stores</button>
+              <button type="button" class="subtab-btn" data-tert-tab="sales">🧾 Counter Sales Log</button>
+            </div>
+            <label class="tert-zsm-filter" for="tertiaryZsmFilter">
+              <span>ZSM</span>
+              <select id="tertiaryZsmFilter"><option value="all">All ZSMs</option></select>
+            </label>
           </div>
         </div>
 
@@ -732,7 +742,7 @@
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
             <div>
               <strong style="font-size:13.5px;color:#0f172a;">🤖 Auto-Download All 8 Bizom Reports (Playwright)</strong>
-              <p class="muted" style="margin:2px 0 0;font-size:11.5px;">Visits <code>reports.bizom.in/reports/view/…</code> (5877, 8089, 3546, 6999 Zone-only, 6775, 3316, 3183, 13895), applies Zones &amp; Dates, saves into <code>data/</code>, syncs Supabase DB &amp; records log.</p>
+              <p class="muted" style="margin:2px 0 0;font-size:11.5px;">Visits <code>reports.bizom.in/reports/view/…</code> (5877, 8054, 3546, 6999 Zone-only, 6775, 3316, 3183, 13895), applies Zones &amp; Dates, saves into <code>data/</code>, syncs Supabase DB &amp; records log.</p>
             </div>
             <button type="button" class="button button-primary" id="pwRunSyncBtn" style="white-space:nowrap;">🚀 Ask &amp; Run Playwright Sync</button>
           </div>

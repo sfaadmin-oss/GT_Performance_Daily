@@ -137,7 +137,8 @@ function performanceDistanceTravelled(p){
     'Total_Distance_Travelled (KM)','Total_Distance_Travelled(KM)','Total Distance Travelled(KM)',
     'Distance_Travelled','Distance Travelled','Distance_Travelled (KM)','Distance_Travelled(KM)',
     'Total_Distance','Total Distance','Travelled_KM','KM_Travelled','Distance(km)','Distance (km)',
-    'Total Travelled Distance','Total Travelled KM','Distance'
+    'Total Travelled Distance','Total Travelled KM','Distance',
+    'Covered KM','Covered_KM','Covered_Distance(Start_call to end_call)','Covered Distance'
   );
   let raw=explicit;
   if(!raw){
@@ -169,10 +170,11 @@ const _empKeyCache=new Map();
 function employeeKey(s){const str=String(s||'');if(_empKeyCache.has(str))return _empKeyCache.get(str);const res=key(str).normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim().split(/\s+/).sort().join(' ');if(_empKeyCache.size>5000)_empKeyCache.clear();_empKeyCache.set(str,res);return res}
 let _empDetailMapCache=null,_empDetailRef=null,_empDetailLen=-1,_empDetailRev=-1;
 function employeeDetailMap(){const len=state.employeeDetails?state.employeeDetails.length:0,rev=state.rosterRevision||0;if(_empDetailMapCache&&_empDetailRef===state.employeeDetails&&_empDetailLen===len&&_empDetailRev===rev)return _empDetailMapCache;const map=new Map();for(const r of (state.employeeDetails||[])){const k=employeeKey(val(r,'Employee'));if(k&&!map.has(k))map.set(k,r)}_empDetailMapCache=map;_empDetailRef=state.employeeDetails;_empDetailLen=len;_empDetailRev=rev;return map}
-const EMPLOYEE_ALIASES={'ansari mohd rashid':'Rashid Ansari','kaur sardar vasant':'Sardar Vasant Kour','m suryakumar':'Surya Kumar','binoy choudhury':'Binoy Chaudary','akbaruddin':'Akbaruddin shaikh','anamika':'Anamika Sutradhar','mohd khalid':'Mohammad Khalid','khalid mohd':'Mohammad Khalid','pravesh':'Pravesh Yadav','kaur vasant':'Sardar Vasant Kour','vasant kaur':'Sardar Vasant Kour','aijaz ansari imtiyaz':'imtiyaz aijaz ansari','ajiaz ansari imtiyaz':'imtiyaz aijaz ansari'};
+const EMPLOYEE_ALIASES={'ansari mohd rashid':'Rashid Ansari','kaur sardar vasant':'Sardar Vasant Kour','m suryakumar':'Surya Kumar','suryakumar madheswaran':'Surya Kumar','madheswaran suryakumar':'Surya Kumar','harishchandra shinde':'Harishchandra','shinde harishchandra':'Harishchandra','dheeraj tandon':'Dhiraj Tandon','binoy choudhury':'Binoy Chaudary','akbaruddin':'Akbaruddin shaikh','anamika':'Anamika Sutradhar','mohd khalid':'Mohammad Khalid','khalid mohd':'Mohammad Khalid','pravesh':'Pravesh Yadav','kaur vasant':'Sardar Vasant Kour','vasant kaur':'Sardar Vasant Kour','aijaz ansari imtiyaz':'imtiyaz aijaz ansari','ajiaz ansari imtiyaz':'imtiyaz aijaz ansari','imran kurshi':'IMRAN QURSHI'};
 function employeeDetailFor(name){const map=employeeDetailMap(),k=employeeKey(name);return map.get(k)||map.get(employeeKey(EMPLOYEE_ALIASES[k]||''))||null}
 function isRosterEmployee(name){return !!employeeDetailFor(name)}
-function canonicalEmployeeName(name){const d=employeeDetailFor(name);return d?val(d,'Employee'):name}
+function canonicalZsmName(name){const raw=String(name||'').trim();if(!raw)return '';const k=employeeKey(raw);if(state.zsmNames){for(const zn of state.zsmNames){if(employeeKey(zn)===k)return zn}}return canonicalEmployeeName(raw)||raw}
+function canonicalEmployeeName(name){const d=employeeDetailFor(name);if(d)return val(d,'Employee');const k=employeeKey(name);if(state.zsmNames){for(const zn of state.zsmNames){if(employeeKey(zn)===k)return zn}}return name}
 function canonicalEmployeeKey(name){const k=employeeKey(canonicalEmployeeName(name));return employeeKey(EMPLOYEE_ALIASES[k]||k)}
 function zoneForEmployee(name,manager,fallback){const direct=employeeDetailFor(name),reported=employeeDetailFor(manager);return canonicalZone(val(direct,'Zone')||val(reported,'Zone')||fallback)}
 function designationForEmployee(name,fallback){return val(employeeDetailFor(name),'Designation')||fallback}
@@ -349,7 +351,7 @@ function badge(status){const cls=status==='Absent'?'absent':status==='Excellent'
 function lookupMaster(){const map=new Map();for(const o of state.master){const id=val(o,'OutletId','Outlet_ID','Outlet Id');if(id)map.set(String(id).trim(),o)}return map}
 function isRejectedOrder(o){if(!o)return false;const st=key(val(o,'OrderState','Order_State','Order State','OrderStatus','Status'));const fs=key(val(o,'Fulfilled_Status','Fulfilled Status'));return /\brejected\b/i.test(st)||/\brejected\b/i.test(fs)}
 function validOrderRows(){return (state.orders||[]).filter(o=>!isRejectedOrder(o))}
-function enrichVisits(){const map=lookupMaster(),masterGeo=getMasterGeoPoints();const ordersByVisit=new Map();for(const o of validOrderRows()){const k=[dateISO(val(o,'Order_Date','Order_Created_Date')),key(val(o,'Username','User_ID')),key(val(o,'Outlet_ID'))].join('|');if(!ordersByVisit.has(k))ordersByVisit.set(k,[]);ordersByVisit.get(k).push(o)}return state.visits.map((v,i)=>{const id=val(v,'Outlet_ID','OutletId'),master=map.get(id)||null,date=dateISO(val(v,'Date'));const user=val(v,'Login_ID','Bizom User Name','User_Name');const orderList=ordersByVisit.get([date,key(user),key(id)].join('|'))||[];const d=distFor(v,master,orderList),g=grade(d.distance);const outletName=val(v,'Outlet_Name','Outlet Name')||val(master,'Outlet Name')||'Unknown outlet';const outletCategory=val(v,'Outlet_Category','Category')||val(master,'Category','Outlet_Category','Subcategory','Outlet Type')||'General';const outletType=val(v,'Outlet_Type','Outlet Type')||val(master,'Outlet Type')||'';const latlon=coord(val(v,'Call_Lat_Long','Start_Call_Location','Call_Location'));let city=val(master,'City_Name','City'),district=val(master,'District_Name','District'),region=val(master,'State_Name','State');if(!city&&latlon){let nearest=null,nd=Infinity;for(const o of masterGeo){if(Math.abs(o.lat-latlon.lat)>0.25||Math.abs(o.lon-latlon.lon)>0.25)continue;const dd=haversine(latlon,o);if(dd!==null&&dd<nd){nd=dd;nearest=o}}if(nearest&&nd<=25000){city=nearest.city;district=nearest.district;region=nearest.state}}const createdDate=master?val(master,'Created Date','Created_Date'):'';const isNew=isNewlyCreatedOutlet(createdDate,date);const callCity=city||cityForCoord(val(v,'Call_Lat_Long','Start_Call_Location','Call_Location'));const start=val(v,'Start_Time'),end=val(v,'End_Time'),duration=minsDuration(val(v,'Time_Spent_hh:mm:ss'));const masterCoordStr=master&&val(master,'Outlet_Latitude')&&val(master,'Outlet_Longitude')?`${val(master,'Outlet_Latitude')},${val(master,'Outlet_Longitude')}`:(master?val(master,'Outlet_Lat_Long','Outlet_Location'):'');const outletCoord=masterCoordStr||val(v,'Outlet_Lat_Long','Outlet_Location')||'';return {...v,_index:i,_date:date,_user:user,_name:val(v,'User_Name','SO\\/SE_Name','Employee Name'),_outletId:id,_outletName:outletName,_outletCategory:outletCategory,_outletType:outletType,_master:master,_createdDate:createdDate,_isNewOutlet:isNew,_callCity:callCity,_distance:d.distance,_distanceSource:d.source,_reportedDistance:d.reported,_startDist:d.startDist,_orderCoord:d.orderCoord?`${d.orderCoord.lat},${d.orderCoord.lon}`:'',_orderDist:d.orderDist,_orderGeoStatus:d.orderGeoStatus,_grade:g,_callType:classifyCallType(v,d.distance),_callTypeSource:parseCallType(v),_sourceId:val(v,'UID','Call_ID','Visit_ID'),_start:start,_end:end,_startMin:timeMinutes(start),_duration:duration,_city:city,_district:district,_state:region,_zone:zoneForEmployee(val(v,'User_Name','SO/SE_Name','Employee Name'),val(v,'Reporting_To','Reporting To'),val(v,'Zone')||val(master,'ZONE')),_zsm:zsmForEmployee(val(v,'User_Name','SO/SE_Name','Employee Name')),_outletCoord:outletCoord,_reportedOutletCoord:val(v,'Outlet_Lat_Long'),_callCoord:val(v,'Call_Lat_Long','Start_Call_Location','Call_Location'),_orderId:val(v,'Order_ID'),_orderAmount:num(val(v,'Order_Amount')),_orderFlag:key(val(v,'Order'))==='yes'||(num(val(v,'Order_ID'))||0)>0}})}
+function enrichVisits(){const map=lookupMaster(),masterGeo=getMasterGeoPoints();const rejectedOrderIds=new Set((state.orders||[]).filter(isRejectedOrder).map(o=>String(val(o,'Order_ID')||'').trim()).filter(Boolean));const ordersByVisit=new Map();for(const o of validOrderRows()){const k=[dateISO(val(o,'Order_Date','Order_Created_Date')),key(val(o,'Username','User_ID')),key(val(o,'Outlet_ID'))].join('|');if(!ordersByVisit.has(k))ordersByVisit.set(k,[]);ordersByVisit.get(k).push(o)}return state.visits.map((v,i)=>{const id=val(v,'Outlet_ID','OutletId'),master=map.get(id)||null,date=dateISO(val(v,'Date'));const user=val(v,'Login_ID','Bizom User Name','User_Name');const orderList=ordersByVisit.get([date,key(user),key(id)].join('|'))||[];const d=distFor(v,master,orderList),g=grade(d.distance);const outletName=val(v,'Outlet_Name','Outlet Name')||val(master,'Outlet Name')||'Unknown outlet';const outletCategory=val(v,'Outlet_Category','Category')||val(master,'Category','Outlet_Category','Subcategory','Outlet Type')||'General';const outletType=val(v,'Outlet_Type','Outlet Type')||val(master,'Outlet Type')||'';const latlon=coord(val(v,'Call_Lat_Long','Start_Call_Location','Call_Location'));let city=val(master,'City_Name','City'),district=val(master,'District_Name','District'),region=val(master,'State_Name','State');if(!city&&latlon){let nearest=null,nd=Infinity;for(const o of masterGeo){if(Math.abs(o.lat-latlon.lat)>0.25||Math.abs(o.lon-latlon.lon)>0.25)continue;const dd=haversine(latlon,o);if(dd!==null&&dd<nd){nd=dd;nearest=o}}if(nearest&&nd<=25000){city=nearest.city;district=nearest.district;region=nearest.state}}const createdDate=master?val(master,'Created Date','Created_Date'):'';const isNew=isNewlyCreatedOutlet(createdDate,date);const callCity=city||cityForCoord(val(v,'Call_Lat_Long','Start_Call_Location','Call_Location'));const start=val(v,'Start_Time'),end=val(v,'End_Time'),duration=minsDuration(val(v,'Time_Spent_hh:mm:ss'));const masterCoordStr=master&&val(master,'Outlet_Latitude')&&val(master,'Outlet_Longitude')?`${val(master,'Outlet_Latitude')},${val(master,'Outlet_Longitude')}`:(master?val(master,'Outlet_Lat_Long','Outlet_Location'):'');const outletCoord=masterCoordStr||val(v,'Outlet_Lat_Long','Outlet_Location')||'';const rawVisitOrderId=String(val(v,'Order_ID')||'').trim();const visitOrderRejected=Boolean(rawVisitOrderId&&rejectedOrderIds.has(rawVisitOrderId));return {...v,_index:i,_date:date,_user:user,_name:val(v,'User_Name','SO\\/SE_Name','Employee Name'),_outletId:id,_outletName:outletName,_outletCategory:outletCategory,_outletType:outletType,_master:master,_createdDate:createdDate,_isNewOutlet:isNew,_callCity:callCity,_distance:d.distance,_distanceSource:d.source,_reportedDistance:d.reported,_startDist:d.startDist,_orderCoord:d.orderCoord?`${d.orderCoord.lat},${d.orderCoord.lon}`:'',_orderDist:d.orderDist,_orderGeoStatus:d.orderGeoStatus,_grade:g,_callType:classifyCallType(v,d.distance),_callTypeSource:parseCallType(v),_sourceId:val(v,'UID','Call_ID','Visit_ID'),_start:start,_end:end,_startMin:timeMinutes(start),_duration:duration,_city:city,_district:district,_state:region,_zone:zoneForEmployee(val(v,'User_Name','SO/SE_Name','Employee Name'),val(v,'Reporting_To','Reporting To'),val(v,'Zone')||val(master,'ZONE')),_zsm:zsmForEmployee(val(v,'User_Name','SO/SE_Name','Employee Name')),_outletCoord:outletCoord,_reportedOutletCoord:val(v,'Outlet_Lat_Long'),_callCoord:val(v,'Call_Lat_Long','Start_Call_Location','Call_Location'),_orderId:visitOrderRejected?'':rawVisitOrderId,_orderAmount:visitOrderRejected?0:num(val(v,'Order_Amount')),_orderFlag:!visitOrderRejected&&(key(val(v,'Order'))==='yes'||(num(rawVisitOrderId)||0)>0)}})}
 function uniqueNearbyOutlets(ordered){const seen=new Set(),unique=[];for(const v of ordered){if(!v._distinctVisit||!['Gold','Silver'].includes(v._grade)||['Telephonic','Phone call (distance-based)'].includes(v._callType))continue;const outletKey=v._outletId?`id:${key(v._outletId)}`:`name:${key(v._outletName)}`;if(!outletKey||outletKey==='name:')continue;if(!seen.has(outletKey)){seen.add(outletKey);unique.push(v)}}return unique}function stockAuditEmployeeKey(name){const k=employeeKey(name);return employeeKey(EMPLOYEE_ALIASES[k]||name)}
 function stockAuditKey(date,name,outletId){return [date,stockAuditEmployeeKey(name),key(outletId)].join('|')}
 function isTesterSkuRow(r){const cat=key(val(r,'SKU_category','Category'));const code=val(r,'SKU_Code','Sku_Code');const name=key(val(r,'Sku_Name','Product Descriptions'));return cat.includes('tester')||/^t-/i.test(code)||/\btester\b/.test(name)}
@@ -491,8 +493,10 @@ function buildTertiary(){
     seenPromoters.add(pk);
     const sd=salesByPromoter.get(pk)||{amount:0,qty:0,txns:0,dates:[],skus:new Set()};
     const sup=val(e,'SUPERVISOR','Supervisor');
-    const asm=val(e,'ASM / ZSM','ASM','ASM/ZSM');
+    const asm=val(e,'ASM / ASE','ASM / ZSM','ASM','ASM/ZSM');
     const zsm=val(e,'RSM / ZSM','RSM_ZSM','ZSM');
+    const zone=canonicalZone(val(e,'Zone'))||zoneForEmployee(canonicalEmployeeName(sup)||sup,'','')||'';
+    const zsmCanon=canonicalZsmName(zsm)||'Unassigned';
     const store=val(e,'OUTLET NAME','Store','Outlet Name');
     const oid=val(e,'Outlet ID 1','OutletId','Outlet ID');
     const oid2=val(e,'Outlet ID 2');
@@ -517,6 +521,7 @@ function buildTertiary(){
       _efeCode:efeCode,
       _name:name,
       _status:status,
+      _zone:zone,
       _store:store||'—',
       _outletId:oid||'—',
       _city:val(e,'CITY NAME','City')||'—',
@@ -525,7 +530,7 @@ function buildTertiary(){
       _asm:asm||'Unassigned',
       _asmCanonical:canonicalEmployeeName(asm)||asm||'Unassigned',
       _zsm:zsm||'Unassigned',
-      _zsmCanonical:canonicalEmployeeName(zsm)||zsm||'Unassigned',
+      _zsmCanonical:zsmCanon,
       _secOrderAmount:Math.round(secOrderAmt*100)/100,
       _amount:Math.round(sd.amount*100)/100,
       _qty:sd.qty,
@@ -563,6 +568,7 @@ function buildTertiary(){
         _efeCode:'UNMAPPED',
         _name:pname,
         _status:'Inactive',
+        _zone:'',
         _store:matchingSale?val(matchingSale,'Name of outlet'):'—',
         _outletId:matchingSale?val(matchingSale,'Outlet ID'):'—',
         _city:'—',
@@ -606,6 +612,8 @@ function buildTertiary(){
           qty:0,
           txns:0,
           outlets:new Set(),
+          zsms:new Set(),
+          zones:new Set(),
           efes:[]
         });
       }
@@ -619,6 +627,8 @@ function buildTertiary(){
         mg.txns+=p._txns;
       }
       if(p._outletId&&p._outletId!=='—'&&p._outletId!=='0')mg.outlets.add(p._outletId);
+      if(p._zsmCanonical&&p._zsmCanonical!=='Unassigned')mg.zsms.add(p._zsmCanonical);
+      if(p._zone)mg.zones.add(p._zone);
       mg.efes.push(p);
     }
   }
@@ -629,7 +639,7 @@ function buildTertiary(){
     const zk=canonicalEmployeeKey(z);
     if(!byZsm.has(zk)){
       byZsm.set(zk,{
-        name:canonicalEmployeeName(z)||z,
+        name:canonicalZsmName(z)||z,
         totalEfes:0,
         activeEfes:0,
         sellingEfes:0,
@@ -670,9 +680,14 @@ function buildTertiary(){
 
   const efeProfileByCode=new Map(),efeProfileByName=new Map(),efeUserIdToKey=new Map();
   for(const p of promoters){
-    const prof={_code:p._code,_name:p._name,_pk:canonicalEmployeeKey(p._name),_status:p._status,_store:p._store,_outletId:p._outletId,_city:p._city,_zone:zoneForEmployee(p._supervisorCanonical,'','')||'',_supervisor:p._supervisor,_supervisorCanonical:p._supervisorCanonical,_asm:p._asm,_asmCanonical:p._asmCanonical,_zsm:p._zsm,_zsmCanonical:p._zsmCanonical};
+    const prof={_code:p._code,_name:p._name,_pk:canonicalEmployeeKey(p._name),_status:p._status,_store:p._store,_outletId:p._outletId,_city:p._city,_zone:p._zone||zoneForEmployee(p._supervisorCanonical,'','')||'',_supervisor:p._supervisor,_supervisorCanonical:p._supervisorCanonical,_asm:p._asm,_asmCanonical:p._asmCanonical,_zsm:p._zsm,_zsmCanonical:p._zsmCanonical};
     if(prof._code&&prof._code!=='—'&&prof._code!=='UNMAPPED')efeProfileByCode.set(prof._code,prof);
     if(prof._pk)efeProfileByName.set(prof._pk,prof);
+  }
+  for(const a of efeAttendanceLogs){
+    const prof=(a._code?efeProfileByCode.get(a._code):null)||efeProfileByName.get(canonicalEmployeeKey(a._name));
+    a._zsmCanonical=prof?prof._zsmCanonical:(canonicalZsmName(zsmForEmployee(a._supervisor)||zsmForEmployee(a._name))||'Unassigned');
+    if(!a._zone&&prof?._zone)a._zone=prof._zone;
   }
   const registerEfeFallback=(code,uid,name,zone,sup,beat,status)=>{
     const pk=canonicalEmployeeKey(name);
@@ -689,9 +704,9 @@ function buildTertiary(){
     return efeProfileByName.get(pk);
   };
   for(const r of (state.performance||[])){
-    const uCode=(val(r,'Username','User_ID')||'').trim().toUpperCase();
+    const uCode=(performanceUser(r)||'').trim().toUpperCase();
     if(!uCode.startsWith('EFE'))continue;
-    registerEfeFallback(uCode,val(r,'User_id','User_ID'),val(r,'User_Name','Employee Name','Name'),val(r,'Zone'),val(r,'Reporting_Manager'),val(r,'Beat','Working_Beat'),val(r,'Active/Inactive Users')||'Active');
+    registerEfeFallback(uCode,val(r,'User_id','Bizom_User_ID','User_ID'),performanceName(r),val(r,'Zone'),performanceManager(r),val(r,'Beat Name','Beat','Working_Beat'),val(r,'Active/Inactive Users','Status')||'Active');
   }
   for(const a of (state.attendance||[])){
     const uCode=(val(a,'Username','User_ID')||'').trim().toUpperCase();
@@ -730,18 +745,18 @@ function buildTertiary(){
     return actDayMap.get(dk);
   };
   for(const r of (state.performance||[])){
-    const uCode=(val(r,'Username','User_ID')||'').trim().toUpperCase();
+    const uCode=(performanceUser(r)||'').trim().toUpperCase();
     if(!uCode.startsWith('EFE'))continue;
-    const date=dateISO(val(r,'Date','For_Date')),name=val(r,'User_Name','Employee Name','Name');
+    const date=dateISO(performanceDate(r)),name=performanceName(r);
     const prof=efeProfileByCode.get(uCode);const pk=prof?prof._pk:canonicalEmployeeKey(name);
     const day=ensureActivityDay(date,pk,name,uCode);if(!day)continue;
-    const st=(val(r,'Attendance_Status','Status')||'').trim(),at=(val(r,'Attendance_Time','Time')||'').trim();
+    const st=(performanceAttendanceStatus(r)||'').trim(),at=(performanceAttendanceTime(r)||'').trim();
     const stLow=st.toLowerCase();
     if((st&&!['not marked','absent','null','nan'].includes(stLow))||(at&&!['null','nan'].includes(at.toLowerCase()))){
       day._attendance=true;day._attStatus=st||'Marked';if(at)day._attTime=at;
     }
-    const eod=(val(r,'EOD_Time')||'').trim();
-    if(eod&&!['null','nan'].includes(eod.toLowerCase())){day._eod=true;day._eodTime=eod;day._eodComment=val(r,'EOD_Comment')||''}
+    const eod=(performanceEodTime(r)||'').trim();
+    if(eod&&!['null','nan'].includes(eod.toLowerCase())){day._eod=true;day._eodTime=eod;day._eodComment=val(r,'EOD_Comment','EOD_Comment1')||''}
   }
   for(const a of efeAttendanceLogs){
     const prof=a._code?efeProfileByCode.get(a._code):null;const pk=prof?prof._pk:canonicalEmployeeKey(a._name);
@@ -908,6 +923,16 @@ async function loadBundled(){
           state[k]=rows;
           state.loaded[k]=rows.length>0;
         }
+        // Prefer local roster CSVs (employee_details.csv & EFE_Employee.csv) when served locally so direct edits take effect immediately
+        await Promise.all(['employeeDetails','efeEmployees'].map(async rk=>{
+          try{
+            const res=await fetch(FILES[rk],{cache:'no-store'});
+            if(!res.ok)return;
+            const parsed=parseCSV(await res.text(),rk);
+            validateReport(rk,parsed);
+            if(parsed.length){state[rk]=parsed;state.loaded[rk]=true;}
+          }catch(_){}
+        }));
         rebuildZsmMapFromRoster(state.employeeDetails);
         state.rosterRevision++;
         $('uploadPanel').classList.add('hidden');
@@ -1065,6 +1090,7 @@ function restoreStateAfterHardRefresh(){
     if($('dateFromFilter')&&saved.dateFrom)$('dateFromFilter').value=saved.dateFrom;
     if($('dateToFilter')&&saved.dateTo)$('dateToFilter').value=saved.dateTo;
     if($('zsmFilter')&&saved.zsm)$('zsmFilter').value=saved.zsm;
+    if($('tertiaryZsmFilter')&&saved.zsm)$('tertiaryZsmFilter').value=saved.zsm;
     if($('managerFilter')&&saved.manager)$('managerFilter').value=saved.manager;
     if($('empStatusFilter')&&saved.empStatus)$('empStatusFilter').value=saved.empStatus;
     if($('searchFilter')&&saved.search)$('searchFilter').value=saved.search;
@@ -1100,11 +1126,11 @@ function clearZoneSelection(){document.querySelectorAll('#zoneFilterOptions inpu
 function updateDesignationButton(){const values=selectedDesignations();$('designationFilterButton').textContent=values.length===0?'All designations ▾':`${values.length>2?`${values.length} designations`:values.join(', ')} ▾`;$('designationFilterButton').setAttribute('aria-expanded',String(!$('designationFilterOptions').classList.contains('hidden')))}
 function syncDesignationOptions(values){const selected=new Set(selectedDesignations()),unique=[...new Set(values.filter(Boolean))].sort((a,b)=>a.localeCompare(b));$('designationFilterOptions').innerHTML=unique.map(v=>`<label><input type="checkbox" value="${esc(v)}" ${selected.has(v)?'checked':''}><span>${esc(v)}</span></label>`).join('');updateDesignationButton()}
 function clearDesignationSelection(){document.querySelectorAll('#designationFilterOptions input').forEach(x=>x.checked=false);updateDesignationButton()}
-function initFilters(){const tertZsms=model.tertiary?[...model.tertiary.byZsm.values()].map(z=>z.name):[];const tertMgrs=model.tertiary?[...model.tertiary.byManager.values()].map(m=>m.canonicalName):[];fillSelect('zsmFilter',[...model.daily.map(d=>d._zsm),...tertZsms]);fillSelect('managerFilter',[...model.daily.map(d=>d._manager),...tertMgrs]);const emp=model.daily.map(d=>`${d._user}|||${d._name}`);fillSelect('employeeFilter',emp,v=>v.split('|||').slice(0,2).join(' · '))}
+function initFilters(){const tertZsms=model.tertiary?[...model.tertiary.byZsm.values()].map(z=>z.name):[];const tertMgrs=model.tertiary?[...model.tertiary.byManager.values()].map(m=>m.canonicalName):[];fillSelect('zsmFilter',[...model.daily.map(d=>d._zsm),...tertZsms]);if($('tertiaryZsmFilter'))fillSelect('tertiaryZsmFilter',tertZsms);fillSelect('managerFilter',[...model.daily.map(d=>d._manager),...tertMgrs]);const emp=model.daily.map(d=>`${d._user}|||${d._name}`);fillSelect('employeeFilter',emp,v=>v.split('|||').slice(0,2).join(' · '))}
 function filtered(){const fromDate=$('dateFromFilter').value,toDate=$('dateToFilter').value,zones=selectedZones(),designations=selectedDesignations(),zsm=$('zsmFilter')?.value||'all',manager=$('managerFilter').value,emp=$('employeeFilter').value,employeeSearch=key($('employeeSearchFilter').value),search=key($('searchFilter').value),comp=$('complianceFilter').value,empStatus=$('empStatusFilter')?.value||'all';let daily=model.daily.filter(d=>(!fromDate||d._date>=fromDate)&&(!toDate||d._date<=toDate)&&(!zones.length||zones.includes(d._zone))&&(!designations.length||designations.includes(d._designation))&&(zsm==='all'||d._zsm===zsm)&&(manager==='all'||d._manager===manager)&&(emp==='all'||`${d._user}|||${d._name}`===emp)&&(!employeeSearch||[d._name,d._user].some(x=>key(x).includes(employeeSearch)))&&(comp==='all'||d._compliance===comp)&&(empStatus==='all'||d._empStatus===empStatus)&&(!search||[d._name,d._user,d._zone,d._zsm,d._designation,d._manager,d._attendanceCity,d._eodCity].some(x=>key(x).includes(search))||model.visits.some(v=>v._date===d._date&&key(v._user)===key(d._user)&&[v._outletName,v._outletId,v._city,v._state].some(x=>key(x).includes(search)))));const keys=new Set(daily.map(d=>[d._date,key(d._user)].join('|')));const visits=model.visits.filter(v=>keys.has([v._date,key(v._user)].join('|'))&&(!search||[v._user,v._name,v._outletName,v._outletId,v._city,v._state].some(x=>key(x).includes(search))));return {daily,visits}}
 function facetRows(omit){const from=$('dateFromFilter').value,to=$('dateToFilter').value,zones=selectedZones(),designations=selectedDesignations(),zsm=$('zsmFilter')?.value||'all',manager=$('managerFilter').value,emp=$('employeeFilter').value,empSearch=key($('employeeSearchFilter').value),search=key($('searchFilter').value),comp=$('complianceFilter').value,empStatus=$('empStatusFilter')?.value||'all';return model.daily.filter(d=>(omit==='date'||!from||d._date>=from)&&(omit==='date'||!to||d._date<=to)&&(omit==='zone'||!zones.length||zones.includes(d._zone))&&(omit==='designation'||!designations.length||designations.includes(d._designation))&&(omit==='zsm'||zsm==='all'||d._zsm===zsm)&&(omit==='manager'||manager==='all'||d._manager===manager)&&(omit==='employee'||emp==='all'||`${d._user}|||${d._name}`===emp)&&(!empSearch||[d._name,d._user].some(x=>key(x).includes(empSearch)))&&(omit==='compliance'||comp==='all'||d._compliance===comp)&&(omit==='empStatus'||empStatus==='all'||d._empStatus===empStatus)&&(!search||[d._name,d._user,d._zone,d._zsm,d._designation,d._manager,d._attendanceCity,d._eodCity].some(x=>key(x).includes(search))||model.visits.some(v=>v._date===d._date&&key(v._user)===key(d._user)&&[v._outletName,v._outletId,v._city,v._state].some(x=>key(x).includes(search)))))}
 function syncSelect(id,values,label,format=x=>x){const el=$(id),previous=el.value,unique=[...new Set(values.filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b)));el.innerHTML=`<option value="all">${label}</option>`+unique.map(v=>`<option value="${esc(v)}">${esc(format(v))}</option>`).join('');if(unique.includes(previous))el.value=previous;else el.value='all'}
-function syncFilterOptions(){syncZoneOptions(facetRows('zone').map(d=>d._zone));syncDesignationOptions(facetRows('designation').map(d=>d._designation));const tertZsms=model.tertiary?[...model.tertiary.byZsm.values()].map(z=>z.name):[];const tertMgrs=model.tertiary?[...model.tertiary.byManager.values()].map(m=>m.canonicalName):[];syncSelect('zsmFilter',[...facetRows('zsm').map(d=>d._zsm),...tertZsms],'All ZSMs');syncSelect('managerFilter',[...facetRows('manager').map(d=>d._manager),...tertMgrs],'All managers');syncSelect('employeeFilter',facetRows('employee').map(d=>`${d._user}|||${d._name}`),'All employees',v=>v.split('|||').slice(0,2).join(' · '));syncSelect('complianceFilter',facetRows('compliance').map(d=>d._compliance),'All statuses');const dates=facetRows('date').map(d=>d._date).filter(Boolean).sort();for(const id of ['dateFromFilter','dateToFilter']){$(id).min=dates[0]||'';$(id).max=dates.at(-1)||''}const from=$('dateFromFilter'),to=$('dateToFilter');if(from.value&&to.value&&from.value>to.value){from.value='';to.value=''}}
+function syncFilterOptions(){syncZoneOptions(facetRows('zone').map(d=>d._zone));syncDesignationOptions(facetRows('designation').map(d=>d._designation));const tertZsms=model.tertiary?[...model.tertiary.byZsm.values()].map(z=>z.name):[];const tertMgrs=model.tertiary?[...model.tertiary.byManager.values()].map(m=>m.canonicalName):[];syncSelect('zsmFilter',[...facetRows('zsm').map(d=>d._zsm),...tertZsms],'All ZSMs');if($('tertiaryZsmFilter')){syncSelect('tertiaryZsmFilter',tertZsms,'All ZSMs');const gv=$('zsmFilter')?.value||'all';if(gv==='all'||[...$('tertiaryZsmFilter').options].some(o=>o.value===gv))$('tertiaryZsmFilter').value=gv;}syncSelect('managerFilter',[...facetRows('manager').map(d=>d._manager),...tertMgrs],'All managers');syncSelect('employeeFilter',facetRows('employee').map(d=>`${d._user}|||${d._name}`),'All employees',v=>v.split('|||').slice(0,2).join(' · '));syncSelect('complianceFilter',facetRows('compliance').map(d=>d._compliance),'All statuses');const dates=facetRows('date').map(d=>d._date).filter(Boolean).sort();for(const id of ['dateFromFilter','dateToFilter']){$(id).min=dates[0]||'';$(id).max=dates.at(-1)||''}const from=$('dateFromFilter'),to=$('dateToFilter');if(from.value&&to.value&&from.value>to.value){from.value='';to.value=''}}
 function allOrderRecords(){const groups=new Map(),masterMap=lookupMaster(),visitCounts=new Map();for(const v of state.visits){const uk=key(val(v,'Login_ID','Bizom User Name','User_Name')),nk=key(val(v,'User_Name','SO\\/SE_Name','Employee Name')),oid=key(val(v,'Outlet_ID','OutletId')),oname=key(val(v,'Outlet_Name','Outlet Name'));for(const u of (uk&&nk&&uk!==nk?[uk,nk]:[uk||nk])){if(!u)continue;for(const o of (oid&&oname&&oid!==oname?[oid,oname]:[oid||oname])){if(!o)continue;const k=u+'|'+o;visitCounts.set(k,(visitCounts.get(k)||0)+1)}}}for(const row of validOrderRows()){const id=val(row,'Order_ID');if(!id)continue;if(!groups.has(id))groups.set(id,[]);groups.get(id).push(row)}return [...groups.entries()].map(([id,lines])=>{const r=lines[0],qty=lines.reduce((s,x)=>s+(num(val(x,'Total_Quantity'))||0),0),amount=lines.reduce((s,x)=>s+(num(val(x,'Amount'))||0),0),skus=[...new Set(lines.map(x=>val(x,'Sku_Placed')).filter(Boolean))],master=masterMap.get(val(r,'Outlet_ID'))||null,isNew=isNewlyCreatedOutlet(val(master,'Created Date','Created_Date'),dateISO(val(r,'Order_Date','Order_Created_Date')));const uKey=key(val(r,'Username','User_ID','User','Original_User')),oKey=key(val(r,'Outlet_ID')||val(r,'Outlet_Name'));return {_id:id,_date:dateISO(val(r,'Order_Date','Order_Created_Date')),_time:val(r,'Order_Time'),_user:val(r,'Username','User_ID'),_name:val(r,'User','Original_User'),_zone:zoneForEmployee(val(r,'User','Original_User'),val(r,'Reporting_To','Manager_Reporting_to'),val(r,'Zone','Mapped_zone')),_zsm:zsmForEmployee(val(r,'User','Original_User')),_designation:designationForEmployee(val(r,'User','Original_User'),val(r,'Designation')),_manager:val(r,'Reporting_To','Manager_Reporting_to'),_outletId:val(r,'Outlet_ID'),_outlet:val(r,'Outlet_Name'),_isNewOutlet:isNew,_repeatCount:visitCounts.get(uKey+'|'+oKey)||1,_callId:val(r,'Call_ID'),_lines:lines.length,_qty:qty,_skus:skus,_amount:amount,_state:val(r,'OrderState'),_fulfilled:val(r,'Fulfilled_Status'),_location:val(r,'On/OffLocation','On/Off location')}})}
 
 function allCollectionRecords(){const masterMap=lookupMaster(),empCounts=new Map(),empMeta=new Map();for(const p of state.performance){const pn=performanceName(p);const ck=canonicalEmployeeKey(pn);if(!empMeta.has(ck)){empMeta.set(ck,{user:performanceUser(p),manager:performanceManager(p),designation:performanceDesignation(p)})}}for(const v of state.visits){const k=[key(val(v,'Login_ID','Bizom User Name','User_Name')),key(val(v,'Outlet_ID','OutletId'))].join('|');empCounts.set(k,(empCounts.get(k)||0)+1)}return state.collections.map((r,i)=>{const date=dateISO(val(r,'Date','Collection_Date','For_Date')),rawName=val(r,'User_Name','Employee Name','Employee','Assigned_User_Name'),detail=employeeDetailFor(rawName),empName=detail?val(detail,'Employee'):canonicalEmployeeName(rawName),ck=canonicalEmployeeKey(rawName),meta=empMeta.get(ck)||{},user=meta.user||val(r,'User_ID','Assigned_User_ID'),manager=meta.manager||val(detail,'Manager')||'',outletId=val(r,'Outlet_ID','OutletId'),master=masterMap.get(outletId)||null,outletName=val(r,'Outlet_Name','Outlet Name')||val(master,'Outlet Name')||'Unknown outlet',outletCat=val(r,'SKU_Category','Category','Outlet_Category')||val(master,'Category','Outlet_Category','Subcategory','Outlet Type')||'General',createdDate=master?val(master,'Created Date','Created_Date'):'',isNew=isNewlyCreatedOutlet(createdDate,date),repeatCount=empCounts.get([key(user||rawName),key(outletId)].join('|'))||1;return {_index:i,_date:date,_name:empName,_rawUser:rawName,_empKey:ck,_user:user,_userId:val(r,'User_ID','Assigned_User_ID'),_manager:manager,_zone:zoneForEmployee(empName,manager,val(r,'Zone')||val(detail,'Zone')),_zsm:zsmForEmployee(empName),_designation:designationForEmployee(empName,meta.designation||val(r,'Designation')),_outletId:outletId,_outletName:outletName,_outletCategory:outletCat,_isNewOutlet:isNew,_repeatCount:repeatCount,_amount:num(val(r,'Collection_Amount','Amount'))||0,_billNo:val(r,'Bill_No','Bill No','BillNo'),_billAmount:num(val(r,'Bill_Amount','Bill Amount'))||0,_pending:num(val(r,'Pending_Amount','Pending Amount'))||0,_discount:num(val(r,'Discount_Given','Discount'))||0,_invoiceId:val(r,'Invoice_ID','Invoice ID','InvoiceId'),_mode:val(r,'Collection_Mode','Payment_Mode','Mode')||'Cash',_distributor:val(r,'Distributor_Name','Distributor'),_beat:val(r,'Beat_Name','Beat'),_status:val(r,'Status'),_raw:r}})}
@@ -1180,8 +1206,9 @@ function allPerformanceRecords(daily,visits,orders){
     const empOrd=ordersByEmp.get(k)||{count:0,amount:0};
     const dailyOrdAmt=days.reduce((s,d)=>s+(d._orderAmount||0),0);
     const dailyOrdCount=days.reduce((s,d)=>s+(d._orders||0),0);
-    const totalOrderAmount=empOrd.amount>0?empOrd.amount:dailyOrdAmt;
-    const totalOrderCount=empOrd.count>0?empOrd.count:dailyOrdCount;
+    const hasOrderReport=Boolean(state.loaded.orders||(state.orders&&state.orders.length));
+    const totalOrderAmount=hasOrderReport?empOrd.amount:(empOrd.amount>0?empOrd.amount:dailyOrdAmt);
+    const totalOrderCount=hasOrderReport?empOrd.count:(empOrd.count>0?empOrd.count:dailyOrdCount);
     const stockReqOutlets=days.reduce((s,d)=>s+(d._stockAuditRequired||0),0);
     const stockValidOutlets=days.reduce((s,d)=>s+(d._stockAuditValid||0),0);
     const stockInvalidOutlets=days.reduce((s,d)=>s+(d._stockAuditInvalid||0),0);
@@ -1340,13 +1367,13 @@ function getFilteredEfeActivity(search=''){
   const t=model.tertiary||{activityLogs:[]};
   const from=$('dateFromFilter')?.value||'',to=$('dateToFilter')?.value||'';
   const zones=typeof selectedZones==='function'?selectedZones():[];
-  const zsm=$('zsmFilter')?.value||'all',manager=$('managerFilter')?.value||'all',empStatus=$('empStatusFilter')?.value||'all',mgrKey=manager!=='all'?canonicalEmployeeKey(manager):'';
+  const zsm=$('tertiaryZsmFilter')?.value||$('zsmFilter')?.value||'all',manager=$('managerFilter')?.value||'all',empStatus=$('empStatusFilter')?.value||'all',mgrKey=manager!=='all'?canonicalEmployeeKey(manager):'',zsmKey=zsm!=='all'?canonicalEmployeeKey(zsm):'';
   const searchStr=(search||$('searchFilter')?.value||'').toLowerCase().trim();
   const base=(t.activityLogs||[]).filter(a=>{
     if(from&&a._date<from)return false;
     if(to&&a._date>to)return false;
     if(zones.length&&(!a._zone||!zones.includes(a._zone)))return false;
-    if(zsm!=='all'&&a._zsmCanonical!==zsm&&a._zsm!==zsm)return false;
+    if(zsmKey&&canonicalEmployeeKey(a._zsmCanonical||a._zsm)!==zsmKey)return false;
     if(mgrKey&&canonicalEmployeeKey(a._supervisorCanonical)!==mgrKey&&canonicalEmployeeKey(a._asmCanonical)!==mgrKey&&canonicalEmployeeKey(a._supervisor)!==mgrKey&&canonicalEmployeeKey(a._asm)!==mgrKey)return false;
     if(empStatus!=='all'){
       const active=a._status.toLowerCase()==='active';
@@ -1412,54 +1439,120 @@ function renderTertiary(daily, search){
   const from=$('dateFromFilter')?.value||'';
   const to=$('dateToFilter')?.value||'';
   const zones=typeof selectedZones==='function'?selectedZones():[];
-  const zsm=$('zsmFilter')?.value||'all';
+  const zsm=$('tertiaryZsmFilter')?.value||$('zsmFilter')?.value||'all';
+  const zsmKey=zsm!=='all'?canonicalEmployeeKey(zsm):'';
   const manager=$('managerFilter')?.value||'all';
+  const mgrKey=manager!=='all'?canonicalEmployeeKey(manager):'';
   const empStatus=$('empStatusFilter')?.value||'all';
   const searchStr=(search||'').toLowerCase().trim();
+
+  const promoterList=t.promoters.filter(p=>{
+    if(zones.length&&(!p._zone||!zones.includes(p._zone)))return false;
+    if(zsmKey&&canonicalEmployeeKey(p._zsmCanonical||p._zsm)!==zsmKey)return false;
+    if(mgrKey&&canonicalEmployeeKey(p._supervisorCanonical)!==mgrKey&&canonicalEmployeeKey(p._asmCanonical)!==mgrKey&&canonicalEmployeeKey(p._supervisor)!==mgrKey&&canonicalEmployeeKey(p._asm)!==mgrKey)return false;
+    if(empStatus!=='all'){
+      const pActive=p._status.toLowerCase()==='active';
+      if(empStatus==='Active'&&!pActive)return false;
+      if(empStatus==='Resigned'&&pActive)return false;
+    }
+    if(searchStr&&![p._name,p._code,p._store,p._outletId,p._city,p._supervisorCanonical,p._asmCanonical,p._zsmCanonical].some(x=>key(x).includes(searchStr)))return false;
+    return true;
+  }).sort((a,b)=>b._amount-a._amount||b._qty-a._qty||a._name.localeCompare(b._name));
+
+  const scopePromoters=t.promoters.filter(p=>{
+    if(zones.length&&(!p._zone||!zones.includes(p._zone)))return false;
+    if(zsmKey&&canonicalEmployeeKey(p._zsmCanonical||p._zsm)!==zsmKey)return false;
+    if(mgrKey&&canonicalEmployeeKey(p._supervisorCanonical)!==mgrKey&&canonicalEmployeeKey(p._asmCanonical)!==mgrKey&&canonicalEmployeeKey(p._supervisor)!==mgrKey&&canonicalEmployeeKey(p._asm)!==mgrKey)return false;
+    if(empStatus!=='all'){
+      const pActive=p._status.toLowerCase()==='active';
+      if(empStatus==='Active'&&!pActive)return false;
+      if(empStatus==='Resigned'&&pActive)return false;
+    }
+    return true;
+  });
+  const hasPromoterScope=Boolean(zones.length||zsmKey||mgrKey||empStatus!=='all');
+  const allowedPromoterKeys=new Set(scopePromoters.map(p=>canonicalEmployeeKey(p._name)));
 
   const filteredSales=t.sales.filter(s=>{
     if(from&&s._date<from)return false;
     if(to&&s._date>to)return false;
+    if(hasPromoterScope&&!allowedPromoterKeys.has(s._promoterKey))return false;
     if(searchStr&&![s._promoter,s._outletName,s._outletId,s._brand,s._sku,s._category].some(x=>key(x).includes(searchStr)))return false;
     return true;
   });
+
+  const attFilter=state.promoterAttStatusFilter||'all';
+  const attLogs=(t.attendanceLogs||[]).filter(a=>{
+    if(from&&a._date<from)return false;
+    if(to&&a._date>to)return false;
+    if(zones.length&&a._zone&&!zones.includes(a._zone))return false;
+    if(zsmKey&&canonicalEmployeeKey(a._zsmCanonical||zsmForEmployee(a._supervisor)||zsmForEmployee(a._name))!==zsmKey)return false;
+    if(mgrKey&&canonicalEmployeeKey(a._supervisor)!==mgrKey&&canonicalEmployeeKey(canonicalEmployeeName(a._supervisor))!==mgrKey)return false;
+    if(searchStr&&![a._code,a._name,a._beat,a._supervisor,a._type,a._status,a._designation].some(x=>key(x).includes(searchStr)))return false;
+    if(attFilter==='marked')return a._isMarked;
+    if(attFilter==='present')return a._type.toLowerCase()==='present';
+    if(attFilter==='halfday')return a._type.toLowerCase()==='halfday';
+    if(attFilter==='early')return a._type.toLowerCase().includes('early');
+    if(attFilter==='absent')return !a._isMarked||a._type.toLowerCase()==='absent';
+    return true;
+  }).sort((a,b)=>b._date.localeCompare(a._date)||a._name.localeCompare(b._name));
 
   const curAmt=Math.round(filteredSales.reduce((sum,s)=>sum+s._amount,0)*100)/100;
   const curQty=filteredSales.reduce((sum,s)=>sum+s._qty,0);
   const curOutlets=new Set(filteredSales.map(s=>s._outletId).filter(Boolean)).size;
   const sellingPromotersInScope=new Set(filteredSales.map(s=>s._promoterKey)).size;
   const avgBasket=filteredSales.length>0?Math.round(curAmt/filteredSales.length):0;
+  const kpiEfes=hasPromoterScope?scopePromoters:t.promoters;
+  const kpiTotalEfes=kpiEfes.length;
+  const kpiActiveEfes=kpiEfes.filter(p=>p._status.toLowerCase()==='active').length;
+  const kpiPunches=hasPromoterScope?attLogs.filter(x=>x._isMarked&&x._type.toLowerCase()!=='absent').length:(t.totalMarkedPunches||0);
+  const kpiAttEfes=hasPromoterScope?kpiEfes.filter(p=>p._attMarkedDays>0).length:(t.promotersWithAttendance||0);
+  const kpiAttRate=hasPromoterScope?(kpiEfes.filter(p=>p._attTotalDays>0).length?Math.round(kpiEfes.filter(p=>p._attTotalDays>0).reduce((s,p)=>s+p._attRate,0)/kpiEfes.filter(p=>p._attTotalDays>0).length):0):(t.overallAttendanceRate||0);
 
   const kpiEl=$('tertiaryKpis');
   if(kpiEl){
     kpiEl.innerHTML=[
       kpi('Tertiary Sales (MRP)',`₹${Math.round(curAmt).toLocaleString('en-IN')}`,`${filteredSales.length.toLocaleString()} consumer transactions logged`,'#2f67e8','#eaf0ff'),
       kpi('Units Sold',curQty.toLocaleString('en-IN'),`Avg ₹${curQty>0?Math.round(curAmt/curQty):0} / unit`,'#168761','#e4f8ef'),
-      kpi('In-Store Promoters',`${t.totalActiveEfes} Active`,`${t.totalEfes} total on roster (${Math.round(t.totalActiveEfes/t.totalEfes*100)}% on duty)`,'#7957d5','#f0eaff'),
-      kpi('Promoter Attendance',`${(t.totalMarkedPunches||0).toLocaleString()} Punches`,`${t.promotersWithAttendance||0} of ${t.totalEfes} EFEs marked (${t.overallAttendanceRate||0}% duty)`,'#10b981','#ecfdf5'),
-      kpi('Active Selling EFEs',`${sellingPromotersInScope}`,`${t.totalActiveEfes>0?Math.round(sellingPromotersInScope/t.totalActiveEfes*100):0}% strike rate among active`,'#059669','#ecfdf5'),
+      kpi('In-Store Promoters',`${kpiActiveEfes} Active`,`${kpiTotalEfes} total on roster (${kpiTotalEfes>0?Math.round(kpiActiveEfes/kpiTotalEfes*100):0}% on duty)`,'#7957d5','#f0eaff'),
+      kpi('Promoter Attendance',`${kpiPunches.toLocaleString()} Punches`,`${kpiAttEfes} of ${kpiTotalEfes} EFEs marked (${kpiAttRate}% duty)`,'#10b981','#ecfdf5'),
+      kpi('Active Selling EFEs',`${sellingPromotersInScope}`,`${kpiActiveEfes>0?Math.round(sellingPromotersInScope/kpiActiveEfes*100):0}% strike rate among active`,'#059669','#ecfdf5'),
       kpi('Retail Counters',curOutlets.toLocaleString(),'In-store beauty counters with sales' ,'#0284c7','#e0f2fe'),
       kpi('Avg Ticket Size',`₹${avgBasket.toLocaleString('en-IN')}`,'Per transaction value at MRP','#c17c24','#fff2df')
     ].join('');
   }
 
-  const mgrList=[...t.byManager.values()].filter(m=>{
-    if(zsm!=='all'){
-      const z=zsmForEmployee(m.name);
-      if(z!==zsm)return false;
-    }
-    if(manager!=='all'&&m.name!==manager&&m.canonicalName!==manager)return false;
-    if(empStatus!=='all'&&employeeEmploymentStatus(m.name)!==empStatus)return false;
-    if(searchStr&&![m.name,m.canonicalName].some(x=>key(x).includes(searchStr)))return false;
-    return true;
-  }).sort((a,b)=>b.amount-a.amount||b.sellingEfes-a.sellingEfes||b.activeEfes-a.activeEfes);
+  const mgrList=[...t.byManager.values()].map(m=>{
+    const efesInScope=m.efes.filter(p=>{
+      if(zones.length&&(!p._zone||!zones.includes(p._zone)))return false;
+      if(zsmKey&&canonicalEmployeeKey(p._zsmCanonical||p._zsm)!==zsmKey)return false;
+      if(empStatus!=='all'){
+        const pActive=p._status.toLowerCase()==='active';
+        if(empStatus==='Active'&&!pActive)return false;
+        if(empStatus==='Resigned'&&pActive)return false;
+      }
+      return true;
+    });
+    if(!efesInScope.length)return null;
+    if(manager!=='all'&&m.name!==manager&&m.canonicalName!==manager)return null;
+    if(searchStr&&![m.name,m.canonicalName,...efesInScope.map(p=>p._zsmCanonical)].some(x=>key(x).includes(searchStr)))return null;
+    const activeEfes=efesInScope.filter(p=>p._status.toLowerCase()==='active').length;
+    const sellingEfes=efesInScope.filter(p=>p._amount>0).length;
+    const amount=efesInScope.reduce((s,p)=>s+(p._amount||0),0);
+    const qty=efesInScope.reduce((s,p)=>s+(p._qty||0),0);
+    const txns=efesInScope.reduce((s,p)=>s+(p._txns||0),0);
+    const outlets=new Set(efesInScope.map(p=>p._outletId).filter(x=>x&&x!=='—'&&x!=='0'));
+    const zsms=[...new Set(efesInScope.map(p=>p._zsmCanonical).filter(x=>x&&x!=='Unassigned'))];
+    const zns=[...new Set(efesInScope.map(p=>p._zone).filter(Boolean))];
+    return {name:m.name,canonicalName:m.canonicalName,totalEfes:efesInScope.length,activeEfes,sellingEfes,amount,qty,txns,outlets,zsms,zones:zns};
+  }).filter(Boolean).sort((a,b)=>b.amount-a.amount||b.sellingEfes-a.sellingEfes||b.activeEfes-a.activeEfes);
 
   const mgrRows=mgrList.map((m,idx)=>{
     const rank=idx+1;
     const rankClass=rank===1?'rank-gold':rank===2?'rank-silver':rank===3?'rank-bronze':'rank-normal';
     const rankBadge=`<span class="rank-pill ${rankClass}">#${rank}</span>`;
-    const z=zsmForEmployee(m.name)||'—';
-    const zn=zoneForEmployee(m.name,'','')||'—';
+    const z=(zsm!=='all'?zsm:'')||m.zsms[0]||zsmForEmployee(m.name)||'—';
+    const zn=m.zones[0]||zoneForEmployee(m.name,'','')||'—';
     const des=designationForEmployee(m.name,'')||'Field Manager';
     const strike=m.activeEfes>0?Math.round((m.sellingEfes/m.activeEfes)*100):0;
     const strikePill=`<span class="prod-rate-pill ${strike>=50?'rate-high':strike>=20?'rate-mid':'rate-low'}">${strike}%</span>`;
@@ -1472,19 +1565,6 @@ function renderTertiary(daily, search){
   if($('tertiaryManagerCount')){
     $('tertiaryManagerCount').textContent=`${mgrList.length} field supervisors & managers · ₹${Math.round(curAmt).toLocaleString('en-IN')} total`;
   }
-
-  const mgrKey=manager!=='all'?canonicalEmployeeKey(manager):'';
-  const promoterList=t.promoters.filter(p=>{
-    if(zsm!=='all'&&p._zsmCanonical!==zsm&&p._zsm!==zsm)return false;
-    if(mgrKey&&canonicalEmployeeKey(p._supervisorCanonical)!==mgrKey&&canonicalEmployeeKey(p._asmCanonical)!==mgrKey&&canonicalEmployeeKey(p._supervisor)!==mgrKey&&canonicalEmployeeKey(p._asm)!==mgrKey)return false;
-    if(empStatus!=='all'){
-      const pActive=p._status.toLowerCase()==='active';
-      if(empStatus==='Active'&&!pActive)return false;
-      if(empStatus==='Resigned'&&pActive)return false;
-    }
-    if(searchStr&&![p._name,p._code,p._store,p._outletId,p._city,p._supervisorCanonical,p._asmCanonical].some(x=>key(x).includes(searchStr)))return false;
-    return true;
-  }).sort((a,b)=>b._amount-a._amount||b._qty-a._qty||a._name.localeCompare(b._name));
 
   const activeFilter=state.promoterStatusFilter||'all';
   let filteredPromoters=promoterList;
@@ -1500,33 +1580,15 @@ function renderTertiary(daily, search){
     const attRateClass=p._attRate>=75?'rate-high':p._attRate>=45?'rate-mid':'rate-low';
     const attCell=p._attTotalDays>0?`<b>${p._attMarkedDays}/${p._attTotalDays}</b><div class="cell-sub"><span class="prod-rate-pill ${attRateClass}">${p._attRate}% duty</span></div>`:'<span class="muted cell-sub">No logs</span>';
     const punchCell=p._avgPunchMin!==null?`<b>${esc(p._avgPunch)}</b>`:'<span class="muted">—</span>';
-    return `<tr><td><code>${esc(p._code)}</code></td><td><div class="strong-cell">${esc(p._name)}</div></td><td>${stBadge}</td><td><div class="strong-cell">${esc(p._store)}</div><div class="muted cell-sub">Outlet ${esc(p._outletId)} · ${esc(p._city)}</div></td><td><div class="strong-cell">${esc(p._supervisorCanonical)}</div><div class="muted cell-sub">ASM: ${esc(p._asmCanonical)}</div></td><td>${attCell}</td><td>${punchCell}</td><td><b>${p._qty}</b></td><td>${secAmtCell}</td><td>${amtCell}</td><td>${p._txns}</td><td>${esc(p._lastSale)}</td></tr>`;
+    return `<tr><td><code>${esc(p._code)}</code></td><td><div class="strong-cell">${esc(p._name)}</div></td><td>${stBadge}</td><td><div class="strong-cell">${esc(p._store)}</div><div class="muted cell-sub">Outlet ${esc(p._outletId)} · ${esc(p._city)}</div></td><td><div class="strong-cell">${esc(p._supervisorCanonical)}</div><div class="muted cell-sub">ASM: ${esc(p._asmCanonical)}${p._zsmCanonical&&p._zsmCanonical!=='Unassigned'?` · <span class="zsm-tag">${esc(p._zsmCanonical)}</span>`:''}</div></td><td>${attCell}</td><td>${punchCell}</td><td><b>${p._qty}</b></td><td>${secAmtCell}</td><td>${amtCell}</td><td>${p._txns}</td><td>${esc(p._lastSale)}</td></tr>`;
   });
   if($('tertiaryPromotersTable')){
-    $('tertiaryPromotersTable').innerHTML=table(['EFE Code','Promoter Name','Duty Status','Store & Outlet','Supervisor / ASM','Attendance (Days / Rate)','Avg Punch In','Units Sold','Secondary Orders (Store)','Tertiary Sales (MRP)','Transactions','Last Sale Date'],pRows);
+    $('tertiaryPromotersTable').innerHTML=table(['EFE Code','Promoter Name','Duty Status','Store & Outlet','Supervisor / ASM / ZSM','Attendance (Days / Rate)','Avg Punch In','Units Sold','Secondary Orders (Store)','Tertiary Sales (MRP)','Transactions','Last Sale Date'],pRows);
   }
   if($('tertiaryPromoterCount')){
     const mgrClear=manager!=='all'?` · Manager: ${esc(manager)} <button type="button" class="pill-filter" data-clear-promoter-mgr="1" style="margin-left:6px">Show all ✕</button>`:'';
     $('tertiaryPromoterCount').innerHTML=`${filteredPromoters.length} in-store promoters (${promoterList.filter(x=>x._status.toLowerCase()==='active').length} active, ${promoterList.filter(x=>x._attMarkedDays>0).length} attended)${mgrClear}`;
   }
-
-  const attFilter=state.promoterAttStatusFilter||'all';
-  const attLogs=(t.attendanceLogs||[]).filter(a=>{
-    if(from&&a._date<from)return false;
-    if(to&&a._date>to)return false;
-    if(zsm!=='all'){
-      const z=zsmForEmployee(a._supervisor)||zsmForEmployee(a._name);
-      if(z!==zsm)return false;
-    }
-    if(mgrKey&&canonicalEmployeeKey(a._supervisor)!==mgrKey&&canonicalEmployeeKey(canonicalEmployeeName(a._supervisor))!==mgrKey)return false;
-    if(searchStr&&![a._code,a._name,a._beat,a._supervisor,a._type,a._status,a._designation].some(x=>key(x).includes(searchStr)))return false;
-    if(attFilter==='marked')return a._isMarked;
-    if(attFilter==='present')return a._type.toLowerCase()==='present';
-    if(attFilter==='halfday')return a._type.toLowerCase()==='halfday';
-    if(attFilter==='early')return a._type.toLowerCase().includes('early');
-    if(attFilter==='absent')return !a._isMarked||a._type.toLowerCase()==='absent';
-    return true;
-  }).sort((a,b)=>b._date.localeCompare(a._date)||a._name.localeCompare(b._name));
 
   const attRows=attLogs.slice(0,100).map(a=>{
     const stBadge=a._isMarked?'<span class="status pass">Marked</span>':'<span class="status absent">Not Marked</span>';
@@ -1543,10 +1605,24 @@ function renderTertiary(daily, search){
     $('tertiaryAttendanceCount').textContent=`${attLogs.length} attendance logs (${attLogs.filter(x=>x._isMarked).length} marked on duty, showing ${Math.min(100,attLogs.length)})`;
   }
 
-  const outletRows=(t.outlets||[]).filter(o=>{
+  const baseOutletList=(hasPromoterScope||from||to)
+    ?[...filteredSales.reduce((acc,s)=>{
+      if(!s._outletId)return acc;
+      if(!acc.has(s._outletId)){
+        const orig=(t.outlets||[]).find(o=>String(o._id)===String(s._outletId));
+        acc.set(s._outletId,{_id:s._outletId,_name:s._outletName,_category:s._category||'EFE OUTLET',_city:orig?orig._city:'—',_amount:0,_qty:0,_txns:0,_promotersSet:new Set()});
+      }
+      const og=acc.get(s._outletId);
+      og._amount+=s._amount;og._qty+=s._qty;og._txns++;
+      if(s._promoter)og._promotersSet.add(s._promoter);
+      return acc;
+    },new Map()).values()].map(o=>({...o,_amount:Math.round(o._amount*100)/100,_promotersCount:o._promotersSet.size,_promoters:[...o._promotersSet].join(', ')})).sort((a,b)=>b._amount-a._amount)
+    :(t.outlets||[]);
+  const filteredOutlets=baseOutletList.filter(o=>{
     if(searchStr&&![o._name,o._id,o._city,o._category,o._promoters].some(x=>key(x).includes(searchStr)))return false;
     return true;
-  }).map((o,idx)=>{
+  });
+  const outletRows=filteredOutlets.map((o,idx)=>{
     const rank=idx+1;
     const rankClass=rank===1?'rank-gold':rank===2?'rank-silver':rank===3?'rank-bronze':'rank-normal';
     const rankBadge=`<span class="rank-pill ${rankClass}">#${rank}</span>`;
@@ -1557,7 +1633,7 @@ function renderTertiary(daily, search){
     $('tertiaryOutletsTable').innerHTML=table(['#','Retail Counter Store','Category','City','Active Promoters','Units Sold','Tertiary Revenue (MRP)','Transactions'],outletRows);
   }
   if($('tertiaryOutletCount')){
-    $('tertiaryOutletCount').textContent=`${(t.outlets||[]).length} retail store counters · ₹${Math.round(curAmt).toLocaleString('en-IN')} total sell-out`;
+    $('tertiaryOutletCount').textContent=`${filteredOutlets.length} retail store counters · ₹${Math.round(curAmt).toLocaleString('en-IN')} total sell-out`;
   }
 
   const salesRows=filteredSales.slice(0,50).map(s=>`<tr><td>${esc(s._dateTime)}</td><td><div class="strong-cell">${esc(s._promoter)}</div></td><td><div class="strong-cell">${esc(s._outletName)}</div><div class="muted cell-sub">ID ${esc(s._outletId)} · ${esc(s._category)}</div></td><td><span class="subtle-tag">${esc(s._brand||'—')}</span></td><td>${esc(s._sku)}</td><td><b>${s._qty}</b></td><td>₹${Math.round(s._mrp).toLocaleString('en-IN')}</td><td><span class="dist-pill tert-pill"><b>₹${Math.round(s._amount).toLocaleString('en-IN')}</b></span></td></tr>`);
@@ -1882,7 +1958,7 @@ function auditRosterParity(){
         designation:'Beauty Advisor (EFE)',
         zone:'—',
         location:val(e,'CITY NAME','City')||'—',
-        supervisor:val(e,'SUPERVISOR','Supervisor')||val(e,'ASM / ZSM')||'—',
+        supervisor:val(e,'SUPERVISOR','Supervisor')||val(e,'ASM / ASE','ASM / ZSM')||'—',
         status:val(e,'Status','status')||'Active',
         key:k
       });
@@ -1959,7 +2035,7 @@ function getMasterRosterList(){
       city:val(e,'CITY NAME','City','city')||'',
       storeOrBeat:val(e,'OUTLET NAME','Store','storeOrBeat','_storeOrBeat')||'—',
       supervisor:val(e,'SUPERVISOR','Supervisor','Reporting_To')||'—',
-      zsm:val(e,'RSM / ZSM','ZSM','ASM / ZSM')||'—',
+      zsm:canonicalZsmName(val(e,'RSM / ZSM','ZSM','ASM / ASE','ASM / ZSM'))||'—',
       status:st,
       resignDate:val(e,'resignDate','Resignation Date')||'',
       resignReason:val(e,'resignReason','Resignation Reason')||'',
@@ -2491,8 +2567,8 @@ function visitRow(v){const g=v._grade,gradeBadge=g==='Gold'?'<span class="grade-
 function renderVisits(visits){const rows=[...visits].sort((a,b)=>a._date.localeCompare(b._date)||(a._startMin??0)-(b._startMin??0)).map(visitRow);$('visitsTable').innerHTML=table(['Date','Source row ID','Employee','Outlet','Outlet Category','City / district / state','Start','End','Time spent','Distance','Call type','Call city / location','Outlet coordinates','Grade','Record check','Visit outcome','Order evidence'],rows);$('visitCount').textContent=`${visits.length} call records`}
 function attendanceRow(d){const firstCallDisplay=d._firstCallCity?`<span title="${esc(d._firstCallLocation||'')}">${esc(d._firstCallCity)}</span>`:esc(d._firstCallLocation||'—');const lastCallDisplay=d._lastCallCity?`<span title="${esc(d._lastCallLocation||'')}">${esc(d._lastCallCity)}</span>`:esc(d._lastCallLocation||'—');return `<tr><td>${dateLabel(d._date)}</td><td><div class="strong-cell">${esc(d._name)}</div><div class="muted">${esc(d._user)}</div></td><td>${esc(d._zone||'—')}</td><td>${esc(d._attendance||'Not recorded')}</td><td>${esc(timeDisplay(d._attendanceTime))}</td><td>${esc(d._attendanceCity||d._attendanceLocation||'—')}</td><td>${esc(d._firstCall?timeDisplay(d._firstCall):'—')}</td><td>${firstCallDisplay}</td><td>${esc(d._lastCall?timeDisplay(d._lastCall):'—')}</td><td>${lastCallDisplay}</td><td>${esc(timeDisplay(d._eod))}</td><td>${esc(d._eodComment||'—')}</td><td>${esc(d._eodCity||d._eodLocation||'—')}</td><td>${d._eod?badge('Compliant'):badge('Data issue')}</td></tr>`}
 function renderAttendance(daily){$('attendanceTable').innerHTML=table(['Date','Employee','Zone','Attendance','Attendance time','Approx. attendance locality / coords','First call','First call location','Last call','Last call location','EOD time','EOD remarks','Approx. EOD locality / coords','EOD status'],[...daily].sort((a,b)=>a._date.localeCompare(b._date)||a._name.localeCompare(b._name)).map(attendanceRow))}
-function orderRow(d){const outletOrders=d._allVisits.filter(v=>v._orderFlag);const ids=[...new Set(outletOrders.map(v=>v._orderId).filter(x=>x&&x!=='0'))];const reportedAmt=d._raw?num(val(d._raw,'Order_Amount','Retailer Order Value','Order_fulfillment_value','Secondary Value','Ordervalue')||val(d._attendanceRaw,'Ordervalue')):null;return `<tr><td>${dateLabel(d._date)}</td><td><div class="strong-cell">${esc(d._name)}</div><div class="muted">${esc(d._user)}</div></td><td>${esc(d._zone||'—')}</td><td>${d._totalCalls===null?'—':d._totalCalls}</td><td>${d._productive===null?'—':d._productive}</td><td>${d._nonproductive===null?'—':d._nonproductive}</td><td>${d._telephonic===null?'—':d._telephonic}</td><td>${ids.length}</td><td>${ids.length?esc(ids.join(', ')):'—'}</td><td>${outletOrders.length}</td><td>${d._orderAmount?`₹${d._orderAmount.toLocaleString('en-IN',{maximumFractionDigits:2})}`:'—'}</td><td>${reportedAmt===null?'—':`₹${reportedAmt.toLocaleString('en-IN',{maximumFractionDigits:2})}`}</td><td>${d._productive===null?'Not reported':d._productive>=1?'Meets minimum':'Below minimum'}</td></tr>`}
-function renderOrders(daily,orders){$('ordersTable').innerHTML=table(['Date','Employee','Zone','Total calls reported','Productive reported','Non-productive reported','Telephonic reported','Distinct order IDs in visit log','Order IDs','Order-flagged call rows','Outlet-log amount','Performance-report value','Productivity rule'],[...daily].sort((a,b)=>a._date.localeCompare(b._date)||a._name.localeCompare(b._name)).map(orderRow));const amount=orders.reduce((s,o)=>s+o._amount,0),lines=orders.reduce((s,o)=>s+o._lines,0);$('ordersKpis').innerHTML=[kpi('Orders',orders.length.toLocaleString(),'Unique order IDs · repeated SKU rows grouped','#2f67e8','#eaf0ff'),kpi('Order value',`₹${amount.toLocaleString('en-IN',{maximumFractionDigits:0})}`,'Sum of Amount across SKU lines','#168761','#e4f8ef'),kpi('SKU lines',lines.toLocaleString(),'Product lines in filtered orders','#159a91','#e3f8f6'),kpi('Units ordered',orders.reduce((s,o)=>s+o._qty,0).toLocaleString('en-IN',{maximumFractionDigits:0}),'Sum of Total_Quantity across order lines','#7957d5','#f0eaff'),kpi('Fulfilled',orders.filter(o=>/fulfilled/i.test(o._fulfilled)&&!/not fulfilled/i.test(o._fulfilled)).length.toLocaleString(),`${orders.filter(o=>/not fulfilled/i.test(o._fulfilled)).length} not fulfilled`,'#c17c24','#fff2df')].join('');$('orderCount').textContent=`${orders.length} unique orders`;const rows=orders.sort((a,b)=>a._date.localeCompare(b._date)||a._name.localeCompare(b._name)||a._id.localeCompare(b._id)).map(o=>`<tr><td>${dateLabel(o._date)}</td><td><div class="strong-cell">${esc(o._name)}</div><div class="muted">${esc(o._user)}</div></td><td>${esc(o._zone||'—')}</td><td>${esc(o._id)}</td><td>${o._repeatCount>1?`<span class="badge-repeat">X${o._repeatCount}</span>`:''}${esc(o._outlet)}${o._isNewOutlet?' <span class="badge-new">NEW</span>':''}<div class="muted">Outlet ${esc(o._outletId)}</div></td><td>${esc(o._time||'—')}</td><td>${o._lines}</td><td>${o._qty.toLocaleString('en-IN',{maximumFractionDigits:2})}</td><td>₹${o._amount.toLocaleString('en-IN',{maximumFractionDigits:2})}</td><td>${esc(o._state||'—')}</td><td>${esc(o._fulfilled||'—')}</td><td>${esc(o._callId||'—')}</td><td title="${esc(o._skus.join(', '))}">${esc(o._skus.slice(0,3).join(', '))}${o._skus.length>3?` +${o._skus.length-3} more`:''}</td></tr>`);$('orderRegisterTable').innerHTML=table(['Order date','Employee','Zone','Order ID','Outlet','Time','SKU lines','Quantity','Order amount','Order state','Fulfilment','Call ID','Products'],rows)}
+function orderRow(d){const outletOrders=d._allVisits.filter(v=>v._orderFlag);const ids=[...new Set(outletOrders.map(v=>v._orderId).filter(x=>x&&x!=='0'))];const reportedAmt=d._raw?num(val(d._raw,'Order_Amount','Retailer Order Value','Order_fulfillment_value','Secondary Value','Ordervalue')||val(d._attendanceRaw,'Ordervalue')):null;const hasOrdRep=Boolean(state.loaded.orders||(state.orders&&state.orders.length));const fullOrdAmt=hasOrdRep?(d._orderReportAmount||0):(d._orderAmount||0);return `<tr><td>${dateLabel(d._date)}</td><td><div class="strong-cell">${esc(d._name)}</div><div class="muted">${esc(d._user)}</div></td><td>${esc(d._zone||'—')}</td><td>${d._totalCalls===null?'—':d._totalCalls}</td><td>${d._productive===null?'—':d._productive}</td><td>${d._nonproductive===null?'—':d._nonproductive}</td><td>${d._telephonic===null?'—':d._telephonic}</td><td>${ids.length}</td><td>${ids.length?esc(ids.join(', ')):'—'}</td><td>${outletOrders.length}</td><td>${fullOrdAmt?`₹${fullOrdAmt.toLocaleString('en-IN',{maximumFractionDigits:2})}`:'—'}</td><td>${reportedAmt===null?'—':`₹${reportedAmt.toLocaleString('en-IN',{maximumFractionDigits:2})}`}</td><td>${d._productive===null?'Not reported':d._productive>=1?'Meets minimum':'Below minimum'}</td></tr>`}
+function renderOrders(daily,orders){$('ordersTable').innerHTML=table(['Date','Employee','Zone','Total calls reported','Productive reported','Non-productive reported','Telephonic reported','Distinct order IDs in visit log','Order IDs','Order-flagged call rows','Order amount (excl. rejected)','Performance-report value','Productivity rule'],[...daily].sort((a,b)=>a._date.localeCompare(b._date)||a._name.localeCompare(b._name)).map(orderRow));const amount=orders.reduce((s,o)=>s+o._amount,0),lines=orders.reduce((s,o)=>s+o._lines,0);$('ordersKpis').innerHTML=[kpi('Orders',orders.length.toLocaleString(),'Unique order IDs · repeated SKU rows grouped','#2f67e8','#eaf0ff'),kpi('Order value',`₹${amount.toLocaleString('en-IN',{maximumFractionDigits:0})}`,'Sum of Amount across SKU lines','#168761','#e4f8ef'),kpi('SKU lines',lines.toLocaleString(),'Product lines in filtered orders','#159a91','#e3f8f6'),kpi('Units ordered',orders.reduce((s,o)=>s+o._qty,0).toLocaleString('en-IN',{maximumFractionDigits:0}),'Sum of Total_Quantity across order lines','#7957d5','#f0eaff'),kpi('Fulfilled',orders.filter(o=>/fulfilled/i.test(o._fulfilled)&&!/not fulfilled/i.test(o._fulfilled)).length.toLocaleString(),`${orders.filter(o=>/not fulfilled/i.test(o._fulfilled)).length} not fulfilled`,'#c17c24','#fff2df')].join('');$('orderCount').textContent=`${orders.length} unique orders`;const rows=orders.sort((a,b)=>a._date.localeCompare(b._date)||a._name.localeCompare(b._name)||a._id.localeCompare(b._id)).map(o=>`<tr><td>${dateLabel(o._date)}</td><td><div class="strong-cell">${esc(o._name)}</div><div class="muted">${esc(o._user)}</div></td><td>${esc(o._zone||'—')}</td><td>${esc(o._id)}</td><td>${o._repeatCount>1?`<span class="badge-repeat">X${o._repeatCount}</span>`:''}${esc(o._outlet)}${o._isNewOutlet?' <span class="badge-new">NEW</span>':''}<div class="muted">Outlet ${esc(o._outletId)}</div></td><td>${esc(o._time||'—')}</td><td>${o._lines}</td><td>${o._qty.toLocaleString('en-IN',{maximumFractionDigits:2})}</td><td>₹${o._amount.toLocaleString('en-IN',{maximumFractionDigits:2})}</td><td>${esc(o._state||'—')}</td><td>${esc(o._fulfilled||'—')}</td><td>${esc(o._callId||'—')}</td><td title="${esc(o._skus.join(', '))}">${esc(o._skus.slice(0,3).join(', '))}${o._skus.length>3?` +${o._skus.length-3} more`:''}</td></tr>`);$('orderRegisterTable').innerHTML=table(['Order date','Employee','Zone','Order ID','Outlet','Time','SKU lines','Quantity','Order amount','Order state','Fulfilment','Call ID','Products'],rows)}
 function stockAuditDailyMatches(d,from,to,zones,designations,zsm,manager,emp,empSearch,comp,empStatus='all'){return (!from||d._date>=from)&&(!to||d._date<=to)&&(!zones.length||zones.includes(d._zone))&&(!designations.length||designations.includes(d._designation))&&(zsm==='all'||d._zsm===zsm)&&(manager==='all'||d._manager===manager)&&(emp==='all'||(d._user+'|||'+d._name)===emp)&&(!empSearch||[d._name,d._user].some(x=>key(x).includes(empSearch)))&&(comp==='all'||d._compliance===comp)&&(empStatus==='all'||d._empStatus===empStatus)}
 function renderStockAudits(){if(!model.daily)return;const from=$('dateFromFilter').value,to=$('dateToFilter').value,zones=selectedZones(),designations=selectedDesignations(),zsm=$('zsmFilter')?.value||'all',manager=$('managerFilter').value,emp=$('employeeFilter').value,empSearch=key($('employeeSearchFilter').value),comp=$('complianceFilter').value,empStatus=$('empStatusFilter')?.value||'all',search=key($('searchFilter').value),days=model.daily.filter(d=>stockAuditDailyMatches(d,from,to,zones,designations,zsm,manager,emp,empSearch,comp,empStatus)),byDay=new Map(days.map(d=>[[d._date,stockAuditEmployeeKey(d._name)].join('|'),d])),linked=new Set(),rows=[],testerRows=[],linkedTesters=new Set();const matchesSearch=values=>!search||values.some(x=>key(x).includes(search));for(const d of days){for(const item of d._stockAuditOutlets||[]){const a=item.audit;if(a)linked.add(a._key);const status=!state.loaded.stockAudits?'Missing':!a?'Missing':a._status;const fields=[d._date,d._name,d._user,d._zone,item.visit._outletId,item.visit._outletName,status,a?String(a._skuCount):'',a?a._skuSummary:'',a?a._testerSummary:''];const outletCell=(item.visit._repeatCount>1?`<span class="badge-repeat">X${item.visit._repeatCount}</span>`:'')+esc(item.visit._outletName);const statusCell=status==='Missing'?'<span class="status missing">Missing</span>':status==='Valid'?'<span class="status pass">Valid</span>':`<span class="status fail">${esc(status)}</span>`;const testerCol=a&&a._testerCount?`${a._testerCount} SKUs · ${a._testerQuantity} qty`:'—';if(matchesSearch(fields))rows.push([dateLabel(d._date),a?a._time:timeDisplay(item.visit._start),d._zone,d._name,d._user,item.visit._outletId,outletCell,a?a._skuCount:0,a?a._quantity:'—',statusCell,a?a._skuSummary:'—',testerCol]);if(a&&a._testerCount&&!linkedTesters.has(a._key)){linkedTesters.add(a._key);if(matchesSearch(fields))testerRows.push([dateLabel(d._date),a._time||'—',d._zone,d._name,d._user,a._outletId,outletCell,a._testerCount,a._testerQuantity,a._testerSummary])}}for(const item of d._stockAuditNewOutlets||[]){const a=item.audit;if(a)linked.add(a._key);const fields=[d._date,d._name,d._user,d._zone,item.visit._outletId,item.visit._outletName,'Not required New outlet',a?a._skuSummary:'',a?a._testerSummary:''];const outletCell=(item.visit._repeatCount>1?`<span class="badge-repeat">X${item.visit._repeatCount}</span>`:'')+esc(item.visit._outletName)+' <span class="badge-new">NEW</span>';const statusCell='<span class="status data">Not required (New outlet)</span>';const testerCol=a&&a._testerCount?`${a._testerCount} SKUs · ${a._testerQuantity} qty`:'—';if(matchesSearch(fields))rows.push([dateLabel(d._date),a?a._time:timeDisplay(item.visit._start),d._zone,d._name,d._user,item.visit._outletId,outletCell,a?a._skuCount:0,a?a._quantity:'—',statusCell,a?a._skuSummary:'—',testerCol]);if(a&&a._testerCount&&!linkedTesters.has(a._key)){linkedTesters.add(a._key);if(matchesSearch(fields))testerRows.push([dateLabel(d._date),a._time||'—',d._zone,d._name,d._user,a._outletId,outletCell,a._testerCount,a._testerQuantity,a._testerSummary])}}if(d._compliance!=='Absent'&&d._stockAuditRule==='Missing'&&!(d._stockAuditOutlets||[]).length&&!(d._stockAuditNewOutlets||[]).length){const fields=[d._date,d._name,d._user,d._zone,'Missing No stock audit'];if(matchesSearch(fields))rows.push([dateLabel(d._date),'—',d._zone,d._name,d._user,'—','<span class="muted">No outlet audit submitted</span>',0,'—','<span class="status missing">Missing</span>','—','—'])}}for(const a of model.stockAudits||[]){const d=byDay.get([a._date,stockAuditEmployeeKey(a._name)].join('|'));if(!d)continue;const outletCell=(a._repeatCount>1?`<span class="badge-repeat">X${a._repeatCount}</span>`:'')+esc(a._outlet)+(a._isNewOutlet?' <span class="badge-new">NEW</span>':'');if(!linked.has(a._key)){const fields=[a._date,a._name,a._zone,a._outletId,a._outlet,a._skuSummary,a._testerSummary,'Audit without nearby visit'];const statusCell=a._isNewOutlet?'<span class="status data">Not required (New outlet)</span>':a._isValid?'<span class="status pass">No nearby visit · Valid</span>':`<span class="status fail">No nearby visit · ${esc(a._status)}</span>`;const testerCol=a._testerCount?`${a._testerCount} SKUs · ${a._testerQuantity} qty`:'—';if(matchesSearch(fields))rows.push([dateLabel(a._date),a._time,a._zone,a._name,d._user||a._userId,a._outletId,outletCell,a._skuCount,a._quantity,statusCell,a._skuSummary||'—',testerCol])}if(a._testerCount&&!linkedTesters.has(a._key)){linkedTesters.add(a._key);const tFields=[a._date,a._name,a._zone,a._outletId,a._outlet,a._testerSummary];if(matchesSearch(tFields))testerRows.push([dateLabel(a._date),a._time||'—',a._zone,a._name,d._user||a._userId,a._outletId,outletCell,a._testerCount,a._testerQuantity,a._testerSummary])}}rows.sort((a,b)=>a[0].localeCompare(b[0])||String(a[3]).localeCompare(String(b[3]))||String(a[5]).localeCompare(String(b[5])));testerRows.sort((a,b)=>a[0].localeCompare(b[0])||String(a[3]).localeCompare(String(b[3]))||String(a[5]).localeCompare(String(b[5])));const htmlRows=rows.map(r=>`<tr>${r.map((cell,idx)=>`<td>${[6,9].includes(idx)?cell:esc(cell??'—')}</td>`).join('')}</tr>`);$('stockAuditTable').innerHTML=table(['Date','Audit time','Zone','Employee','User ID','Outlet ID','Outlet','Unique SKUs','Quantity available','Audit status','SKU details','Tester audit'],htmlRows);const testerHtmlRows=testerRows.map(r=>`<tr>${r.map((cell,idx)=>`<td>${idx===6?cell:esc(cell??'—')}</td>`).join('')}</tr>`);if($('testerAuditTable'))$('testerAuditTable').innerHTML=table(['Date','Audit time','Zone','Employee','User ID','Outlet ID','Outlet','Tester SKUs','Tester quantity','Tester SKU details'],testerHtmlRows);const valid=rows.filter(r=>String(r[9]).includes('Valid')).length,invalid=rows.filter(r=>String(r[9]).includes('Invalid')).length,missing=rows.filter(r=>String(r[9]).includes('Missing')).length,exemptNew=rows.filter(r=>String(r[9]).includes('Not required')).length;const totalTesterSkus=testerRows.reduce((s,r)=>s+(Number(r[7])||0),0),totalTesterQty=testerRows.reduce((s,r)=>s+(Number(r[8])||0),0);if($('stockAuditKpis')){$('stockAuditKpis').innerHTML=[kpi('Valid Stock Audits',valid.toLocaleString(),`Meets ≥${RULES.stockAuditMinSkus||3} SKUs (no 0/1 or gift-set placeholder)`,'#168761','#e4f8ef'),kpi('Invalid Audits',invalid.toLocaleString(),'Single 0/1 SKU, all 0/1, <3 SKUs, or gift set first','#dc2626','#fef2f2'),kpi('Missing Audits',missing.toLocaleString(),'Visited existing outlets or active days with no audit','#c17c24','#fff2df'),kpi('New Outlet Exempt',exemptNew.toLocaleString(),'Newly created outlets (Not required)','#0284c7','#e0f2fe'),kpi('Tester Audits',testerRows.length.toLocaleString(),`${totalTesterSkus} tester SKU lines · ${totalTesterQty} units (separate)`,'#7957d5','#f0eaff')].join('')}$('stockAuditCount').textContent=state.loaded.stockAudits?`${rows.length} records · ${valid} valid · ${invalid} invalid · ${missing} missing · ${exemptNew} new exempt`:rows.length+' records · audit report missing';if($('testerAuditCount'))$('testerAuditCount').textContent=`${testerRows.length} outlets with tester audits · ${totalTesterSkus} tester SKUs · ${totalTesterQty} total qty`}
 const _dirtyViews=new Set();
@@ -2500,9 +2576,15 @@ function renderViewData(view,f,orders){if(view==='overview'){renderKpis(f.daily,
 function markViewsDirty(){['overview','employees','visits','attendance','orders','orderBook','collections','stockAudits','performance','tertiary','employeeRegister','travelRoute'].forEach(v=>_dirtyViews.add(v))}
 function renderAll(){if(!state.visits.length||!state.performance.length||!state.master.length)return;model=buildRecords();if(typeof global!=="undefined"){global.model=model;global.filtered=filtered;global.allPerformanceRecords=allPerformanceRecords;global.isZsmEmployee=isZsmEmployee;global.currentOrders=currentOrders;global.auditDataFreshness=auditDataFreshness;global.getDatasetLatestDate=getDatasetLatestDate;global.updateFreshnessUI=updateFreshnessUI;}renderRules();initFilters();syncFilterOptions();const f=filtered(),orders=currentOrders(f.daily,key($('searchFilter').value));markViewsDirty();renderViewData('overview',f,orders);if(state.view&&state.view!=='overview')renderViewData(state.view,f,orders);renderEmployeeRegister();_dirtyViews.delete('employeeRegister');updateFreshnessUI();if(typeof restoreStateAfterHardRefresh==='function')restoreStateAfterHardRefresh()}
 function showView(view){state.view=view;document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.view===view));document.querySelectorAll('.view-section').forEach(el=>el.classList.toggle('hidden',el.id!==`view-${view}`));const isManagementView=['employeeRegister','rules'].includes(view);const filtersPanel=document.querySelector('.filters');const ruleStrip=document.querySelector('.rule-strip');const freshnessBanner=$('dataFreshnessBanner');if(filtersPanel)filtersPanel.classList.toggle('hidden',isManagementView);if(ruleStrip)ruleStrip.classList.toggle('hidden',isManagementView);if(freshnessBanner&&isManagementView)freshnessBanner.classList.add('hidden');const titles={employeeRegister:['Master Employee & Promoter Register','Unified workforce directory across Secondary GT (Field Force) & Tertiary GT (In-Store Promoters). Add, edit, or resign personnel, monitor roster parity, and onboard field agents.'],performance:['Sales Force Field Performance','Aggregated attendance timings, field working window, productivity strike rate, and newly onboarded outlets (excluding ZSMs).'],tertiary:['In-Store Promoters & Tertiary Sales','B2C counter sell-out, promoter attendance, store audits, and field manager supervision.'],overview:['Daily compliance overview','Verify field activity against the agreed operating rules.'],employees:['Employee compliance register','Inspect employee-day compliance and evidence.'],travelRoute:['Travel Route · Employee Field Tour Map','Chronological geo-route from Attendance through Outlet Visits to EOD on an offline India map (States, Districts & Cities).'],collections:['Outlet collection register','Outlet-wise payment collections, receipts, modes, invoices, and employee recoveries.'],visits:['Outlet visit verification','Audit outlet identity, GPS proximity and repeated call records.'],attendance:['Attendance & EOD register','Review attendance, first/last call and EOD evidence.'],orders:['Calls & order reconciliation','Compare reported calls with order evidence in the outlet-level report.'],orderBook:['Order Book · Dec 26 Live Sheet & Sync','Exact Secondary Sales (Dec 26) replica calculated from non-rejected OrderReport rows, with 1-click write to Google Sheet.'],stockAudits:['Outlet stock audit','Check stock audit coverage, gift-set/0-1 rules, new-outlet exemptions, and separate tester audits.'],rules:['Rules configuration','Set and save the thresholds used by this dashboard.']};$('pageTitle').textContent=titles[view][0];$('pageSubtitle').textContent=titles[view][1];window.scrollTo({top:0,behavior:'instant'});if(_dirtyViews.has(view)&&model.daily){const f=filtered(),orders=view==='performance'||view==='orders'?currentOrders(f.daily,key($('searchFilter').value)):[];renderViewData(view,f,orders)}}
-document.querySelectorAll('.nav-item').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.view)));document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.goto)));
+document.querySelectorAll('.nav-item').forEach(b=>b.addEventListener('click',()=>{showView(b.dataset.view);if(typeof closeMobileSidebar==='function')closeMobileSidebar()}));document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.goto)));
+function closeMobileSidebar(){const sb=$('appSidebar'),bd=$('mobileNavBackdrop'),btn=$('mobileNavToggle');if(sb)sb.classList.remove('sidebar-open');if(bd)bd.classList.add('hidden');if(btn)btn.setAttribute('aria-expanded','false');if(typeof document!=='undefined'&&document.body)document.body.classList.remove('mobile-nav-lock')}
+function openMobileSidebar(){const sb=$('appSidebar'),bd=$('mobileNavBackdrop'),btn=$('mobileNavToggle');if(sb)sb.classList.add('sidebar-open');if(bd)bd.classList.remove('hidden');if(btn)btn.setAttribute('aria-expanded','true');if(typeof document!=='undefined'&&document.body)document.body.classList.add('mobile-nav-lock')}
+if($('mobileNavToggle'))$('mobileNavToggle').addEventListener('click',()=>{const open=$('appSidebar')?.classList.contains('sidebar-open');if(open)closeMobileSidebar();else openMobileSidebar()});
+if($('mobileNavClose'))$('mobileNavClose').addEventListener('click',closeMobileSidebar);
+if($('mobileNavBackdrop'))$('mobileNavBackdrop').addEventListener('click',closeMobileSidebar);
+if(typeof document!=='undefined')document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('appSidebar')?.classList.contains('sidebar-open'))closeMobileSidebar()});
 $('zoneFilterOptions').addEventListener('change',()=>{updateZoneButton();rerender()});$('zoneFilterButton').addEventListener('click',()=>{$('zoneFilterOptions').classList.toggle('hidden');updateZoneButton()});$('designationFilterOptions').addEventListener('change',()=>{updateDesignationButton();rerender()});$('designationFilterButton').addEventListener('click',()=>{$('designationFilterOptions').classList.toggle('hidden');updateDesignationButton()});document.addEventListener('click',e=>{if(!$('zoneFilter').contains(e.target))$('zoneFilterOptions').classList.add('hidden');if(!$('designationFilter').contains(e.target))$('designationFilterOptions').classList.add('hidden')});
-['dateFromFilter','dateToFilter'].forEach(id=>$(id).addEventListener('input',rerender));['zsmFilter','managerFilter','employeeFilter','complianceFilter','empStatusFilter'].forEach(id=>{if($(id))$(id).addEventListener('change',rerender)});['searchFilter','employeeSearchFilter'].forEach(id=>$(id).addEventListener('input',()=>{clearTimeout(window._searchTimer);window._searchTimer=setTimeout(rerender,160)}));
+['dateFromFilter','dateToFilter'].forEach(id=>$(id).addEventListener('input',rerender));['zsmFilter','managerFilter','employeeFilter','complianceFilter','empStatusFilter'].forEach(id=>{if($(id))$(id).addEventListener('change',rerender)});if($('tertiaryZsmFilter')){$('tertiaryZsmFilter').addEventListener('change',e=>{if($('zsmFilter'))$('zsmFilter').value=e.target.value;rerender()});}['searchFilter','employeeSearchFilter'].forEach(id=>$(id).addEventListener('input',()=>{clearTimeout(window._searchTimer);window._searchTimer=setTimeout(rerender,160)}));
 function isoLocalDate(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 document.querySelectorAll('[data-date-preset]').forEach(btn=>btn.addEventListener('click',()=>{const today=new Date(),preset=btn.dataset.datePreset;let from=new Date(today),to=new Date(today);if(preset==='yesterday'){from.setDate(from.getDate()-1);to=new Date(from)}else if(preset==='last7')from.setDate(from.getDate()-6);else if(preset==='month')from.setDate(1);$('dateFromFilter').value=isoLocalDate(from);$('dateToFilter').value=isoLocalDate(to);rerender()}));
 function rerender(){syncFilterOptions();const f=filtered(),orders=currentOrders(f.daily,key($('searchFilter').value));markViewsDirty();renderViewData('overview',f,orders);if(state.view&&state.view!=='overview')renderViewData(state.view,f,orders)}
@@ -2605,7 +2687,7 @@ function getTertiaryExportData(){
     const status=val(e,'Status')||'Active';
     const store=val(e,'OUTLET NAME','Store','Outlet Name')||'';
     const city=val(e,'CITY NAME','City')||'';
-    const asm=val(e,'ASM / ZSM','ASM')||'';
+    const asm=val(e,'ASM / ASE','ASM / ZSM','ASM')||'';
     const sup=val(e,'SUPERVISOR','Supervisor')||'';
 
     const id1=String(val(e,'Outlet ID 1','OutletId')||'').trim();
@@ -2916,7 +2998,7 @@ function getEfeComplianceExportData(){
   const {efes,efeNameKeys}=efeTertiaryContext();
   const t=model.tertiary||{activityLogs:[]};
   const from=$('dateFromFilter')?.value||'',to=$('dateToFilter')?.value||'';
-  const zsm=$('zsmFilter')?.value||'all',manager=$('managerFilter')?.value||'all',empStatus=$('empStatusFilter')?.value||'all';
+  const zsm=$('tertiaryZsmFilter')?.value||$('zsmFilter')?.value||'all',manager=$('managerFilter')?.value||'all',empStatus=$('empStatusFilter')?.value||'all';
   const searchStr=key($('searchFilter')?.value||'');
 
   const actLogs=(t.activityLogs||[]).filter(a=>(!from||a._date>=from)&&(!to||a._date<=to));
@@ -2966,8 +3048,8 @@ function getEfeComplianceExportData(){
     if(!name)return false;
     const code=(val(e,'EFE Code','EFE_Code','Code')||'').trim();
     const sup=canonicalEmployeeName(val(e,'SUPERVISOR','Supervisor'))||val(e,'SUPERVISOR','Supervisor')||'';
-    const asm=canonicalEmployeeName(val(e,'ASM / ZSM','ASM','ASM/ZSM'))||val(e,'ASM / ZSM','ASM','ASM/ZSM')||'';
-    const zsmVal=canonicalEmployeeName(val(e,'RSM / ZSM','RSM_ZSM','ZSM'))||val(e,'RSM / ZSM','RSM_ZSM','ZSM')||'';
+    const asm=canonicalEmployeeName(val(e,'ASM / ASE','ASM / ZSM','ASM','ASM/ZSM'))||val(e,'ASM / ASE','ASM / ZSM','ASM','ASM/ZSM')||'';
+    const zsmVal=canonicalZsmName(val(e,'RSM / ZSM','RSM_ZSM','ZSM'))||val(e,'RSM / ZSM','RSM_ZSM','ZSM')||'';
     const st=val(e,'Status')||'Active';
     if(zsm!=='all'&&canonicalEmployeeKey(zsmVal)!==canonicalEmployeeKey(zsm))return false;
     if(manager!=='all'&&canonicalEmployeeKey(sup)!==canonicalEmployeeKey(manager)&&canonicalEmployeeKey(asm)!==canonicalEmployeeKey(manager))return false;
@@ -2987,7 +3069,7 @@ function getEfeComplianceExportData(){
     const name=val(e,'Name of the Employee','Employee','Name');
     const city=val(e,'CITY NAME','City')||'—';
     const sup=canonicalEmployeeName(val(e,'SUPERVISOR','Supervisor'))||val(e,'SUPERVISOR','Supervisor')||'—';
-    const asm=canonicalEmployeeName(val(e,'ASM / ZSM','ASM','ASM/ZSM'))||val(e,'ASM / ZSM','ASM','ASM/ZSM')||'—';
+    const asm=canonicalEmployeeName(val(e,'ASM / ASE','ASM / ZSM','ASM','ASM/ZSM'))||val(e,'ASM / ASE','ASM / ZSM','ASM','ASM/ZSM')||'—';
     const masterStatus=val(e,'Status')||'Active';
     if(masterStatus.toLowerCase()==='active')activeInMaster++;
     const pk=canonicalEmployeeKey(name);
@@ -3100,7 +3182,7 @@ function getEfeActivityExportData(){
   return {headers,rows:[tot,...summaryRows,[],...dailyRows]};
 }
 
-$('resetFilters').addEventListener('click',()=>{$('dateFromFilter').value='';$('dateToFilter').value='';clearZoneSelection();clearDesignationSelection();['zsmFilter','managerFilter','employeeFilter','complianceFilter','empStatusFilter'].forEach(id=>{if($(id))$(id).value='all'});$('searchFilter').value='';$('employeeSearchFilter').value='';rerender()});
+$('resetFilters').addEventListener('click',()=>{$('dateFromFilter').value='';$('dateToFilter').value='';clearZoneSelection();clearDesignationSelection();['zsmFilter','tertiaryZsmFilter','managerFilter','employeeFilter','complianceFilter','empStatusFilter'].forEach(id=>{if($(id))$(id).value='all'});$('searchFilter').value='';$('employeeSearchFilter').value='';rerender()});
 $('exportBtn').addEventListener('click',()=>{const f=filtered();let headers=[],rows=[];if(state.view==='travelRoute'&&typeof getTravelRouteExportData==='function'){const exp=getTravelRouteExportData();headers=exp.headers;rows=exp.rows}else if(state.view==='employeeRegister'){headers=['Employee / Promoter','Bizom Code / ID','Channel','Designation / Role','Zone','State & City','Beat / Store Counter','Supervisor / ASM','ZSM / Head','Status','Resignation Date','Resignation Reason','Exit Remarks','Activity in Reports'];const list=getMasterRosterList();rows=list.map(r=>[r.name,r.code,r.channel,r.designation,r.zone,r.location,r.storeOrBeat,r.supervisor,r.zsm,r.status,r.resignDate||'',r.resignReason||'',r.resignRemarks||'',r.activitySummary||''])}else if(state.view==='visits'){headers=['Date','Source row ID','User','Employee','Outlet ID','Outlet','Outlet Category','Newly Created','Start Call GPS','Start Call Dist (m)','Order Call GPS','Order Call Dist (m)','Order Geo Status','Verified Proximity (m)','Grade','Call Type','Physical Verification Verdict','Start Time','End Time','Duration','City','State','Order ID','Order Amount'];rows=f.visits.map(v=>[v._date,v._sourceId,v._user,v._name,v._outletId,v._outletName,v._outletCategory||'General',v._isNewOutlet?'Yes':'No',v._callCoord||'',v._startDist!==null?Math.round(v._startDist):'',v._orderCoord||'',v._orderDist!==null?Math.round(v._orderDist):'',v._orderGeoStatus||'',v._distance===null?'':Math.round(v._distance),v._grade,v._callType,v._callType==='Physical'?'Confirmed physical visit (≤100m)':(v._callType==='Telephonic'?'Telephonic call (>100m / remote)':'Unverified'),v._start,v._end,v['Time_Spent_hh:mm:ss'],v._city,v._state,v._orderId,v._orderAmount??''])}else if(['overview','employees'].includes(state.view)){headers=['Date','Zone','ZSM','Employee name','Employment Status','Attendance Time','First Call','Nearby unique outlets','Confirmed physical outlets','Order Amount (INR)','Total calls for day','Productive calls','Collection Amount (INR)','Collection Receipts','Overall rating','Daily score'];rows=f.daily.map(d=>[d._date,d._zone,d._zsm||'',`${d._name}${d._user?` (${d._user})`:''}${d._manager?` · ${d._manager}`:''}`,d._empStatus||'Active',d._attendanceTime,d._firstCall,d._visitCount,d._verifiedPhysicalCount,d._orderReportAmount||0,d._totalCalls??'',d._productive??'',d._collectionAmount||0,d._collectionCount||0,`${d._compliance}${d._exceptions.length?` · ${d._exceptions.join('; ')}`:''}`,ratingFor(d).label+(ratingFor(d).score===null?'':` (${ratingFor(d).score}%)`)])}else if(state.view==='stockAudits'){headers=['Date','Audit time','Zone','Employee','User ID','Outlet ID','Outlet','Outlet Category','Unique SKUs','Quantity available','Audit status','SKU details','Tester SKUs','Tester Qty','Tester Details'];rows=f.daily.flatMap(d=>{const req=(d._stockAuditOutlets||[]).map(({visit,audit})=>[d._date,audit?audit._time:visit._start,d._zone,d._name,d._user,visit._outletId,visit._outletName,visit._outletCategory||'General',audit?audit._skuCount:0,audit?audit._quantity:'',!state.loaded.stockAudits?'Missing':!audit?'Missing':audit._status,audit?audit._skuSummary:'',audit?audit._testerCount:0,audit?audit._testerQuantity:'',audit?audit._testerSummary:'']);const ext=(d._stockAuditNewOutlets||[]).map(({visit,audit})=>[d._date,audit?audit._time:visit._start,d._zone,d._name,d._user,visit._outletId,visit._outletName+' (NEW)',visit._outletCategory||'General',audit?audit._skuCount:0,audit?audit._quantity:'','Not required (New outlet)',audit?audit._skuSummary:'',audit?audit._testerCount:0,audit?audit._testerQuantity:'',audit?audit._testerSummary:'']);return [...req,...ext]})}else if(state.view==='orders'){headers=['Order date','Order ID','Employee','User ID','Zone','Outlet ID','Outlet','Order time','SKU lines','Quantity','Order amount','Order state','Fulfilment status','Call ID','Products'];rows=currentOrders(f.daily,key($('searchFilter').value)).map(o=>[o._date,o._id,o._name,o._user,o._zone,o._outletId,o._outlet,o._time,o._lines,o._qty,o._amount,o._state,o._fulfilled,o._callId,o._skus.join('; ')])}else if(state.view==='performance'){headers=['Rank','Employee','User ID','Employment Status','Zone','Designation','ZSM','Manager','Active Days','Total Days','Attendance Rate (%)','Avg Attendance Time','Avg First Call Time','Avg Last Call Time','Avg Working Window','Productive Calls (PC)','Total Calls (TC)','Productivity Strike Rate (%)','Avg PC / Active Day','New Outlets Onboarded','New Outlet Visits','Confirmed Physical Visits','Avg Physical Visits / Day','Secondary Orders (B2B)','Secondary Order Amount (INR)','Stock Audit Status','Valid Audit Outlets','Required Audit Outlets','Invalid Audit Outlets','Missing Audit Outlets','New Outlets Exempt','Tester SKUs Audited','Collections Recovered (INR)','Collection Receipts','Overall Status','Period Compliance Score (%)','On-Duty Compliance Score (%)'];const perfs=allPerformanceRecords(f.daily,f.visits,currentOrders(f.daily,key($('searchFilter').value)));rows=perfs.map((r,idx)=>[idx+1,r.name,r.user,r.empStatus||'Active',r.zone,r.designation,r.zsm||'',r.manager||'',r.activeDays,r.totalDays,r.attendanceRate,r.avgAtt,r.avgFirst,r.avgLast,r.avgWindow,r.totalPC,r.totalTC,`${r.prodRate}%`,r.avgPC,r.newOutletsCount,r.newOutletVisits,r.totalPhys,r.avgPhys,r.totalOrderCount,Math.round(r.totalOrderAmount),r.stockAuditStatus||'N/A',r.stockValidOutlets||0,r.stockReqOutlets||0,r.stockInvalidOutlets||0,r.stockMissingOutlets||0,r.stockNewExemptOutlets||0,r.testerAuditSkus||0,r.totalCol,r.colCount,r.ratingLabel,`${r.periodScore}%`,`${r.activeAvgScore}%`])}else if(state.view==='collections'){headers=['Date','Employee','User ID','Zone','ZSM','Outlet ID','Outlet','Outlet Category','Collection Amount','Bill No','Invoice ID','Bill Amount','Pending Amount','Discount Given','Payment Mode','Distributor','Beat'];rows=currentCollections(f.daily,key($('searchFilter').value)).map(c=>[c._date,c._name,c._userId||'',c._zone||'',c._zsm||'',c._outletId||'',c._outletName||'',c._outletCategory||'General',c._amount,c._billNo||'',c._invoiceId||'',c._billAmount||'',c._pending||'',c._discount||'',c._mode||'Cash',c._distributor||'',c._beat||''])}else if(state.view==='attendance'){headers=['Date','Employee','Zone','Attendance','Attendance time','Approx. attendance locality / coords','First call','First call location / city','Last call','Last call location / city','EOD time','EOD remarks','Approx. EOD locality / coords','EOD status'];rows=f.daily.map(d=>[d._date,`${d._name} (${d._user})`,d._zone,d._attendance,timeDisplay(d._attendanceTime),d._attendanceCity||d._attendanceLocation,d._firstCall?timeDisplay(d._firstCall):'',d._firstCallCity||d._firstCallLocation||'',d._lastCall?timeDisplay(d._lastCall):'',d._lastCallCity||d._lastCallLocation||'',timeDisplay(d._eod),d._eodComment,d._eodCity||d._eodLocation,d._eod?'Compliant':'Data issue'])}else if(state.view==='orderBook'){downloadOrderBookXlsx();return}else if(state.view==='tertiary'){if(state.tertTab==='activity'){downloadEfeComplianceXlsx();return}downloadTertiarySalesXlsx();return}else if(state.view==='rules'){headers=['Category','Parameter','Value','Unit / Target'];rows=[['Daily Scorecard Model','Attendance on-time points',POINT_RULES.attPoints||25,'points'],['Daily Scorecard Model','First-call on-time points',POINT_RULES.firstCallPoints||25,'points'],['Daily Scorecard Model','Productive call (≥1 order) points',POINT_RULES.prodPoints||25,'points'],['Daily Scorecard Model',`Valid stock audit (≥${RULES.stockAuditMinSkus||3} SKUs) points`,POINT_RULES.stockPoints||10,'points'],['Daily Scorecard Model','EOD report submitted points',POINT_RULES.eodPoints||10,'points'],['Daily Scorecard Model','Consistency / avg bonus points',POINT_RULES.bonusPoints||5,'points'],['Daily Rating Tiers','Excellent rating cutoff',RATING_RULES.excellent||100,'% (min '+(RATING_RULES.excellentProductiveTarget||2)+' PC)'],['Daily Rating Tiers','Good rating cutoff',RATING_RULES.good||75,'%'],['Daily Rating Tiers','Moderate rating cutoff',RATING_RULES.moderate||50,'% (below is Bad)'],['Performance Period Cutoffs','Absent attendance rate cutoff',PERIOD_RULES.absentAttendanceRate||25,'% attendance'],['Performance Period Cutoffs','Period Excellent cutoff',PERIOD_RULES.periodExcellent||70,'% period score'],['Performance Period Cutoffs','Period Good cutoff',PERIOD_RULES.periodGood||55,'% period score'],['Performance Period Cutoffs','Period Moderate cutoff',PERIOD_RULES.periodModerate||40,'% period score'],['Field Operating Targets & Proximity','Attendance target time',clockLabel(RULES.attendanceTarget||630),'target start'],['Field Operating Targets & Proximity','Attendance grace cutoff',clockLabel(RULES.attendanceGrace||635),'grace end'],['Field Operating Targets & Proximity','First call target time',clockLabel(RULES.firstCallTarget||660),'target first call'],['Field Operating Targets & Proximity','First call grace cutoff',clockLabel(RULES.graceEnd||690),'grace end'],['Field Operating Targets & Proximity','Daily physical visit target',RULES.visitTarget,'visits/day'],['Field Operating Targets & Proximity','Daily productive call target',RULES.productiveTarget,'orders/day'],['Field Operating Targets & Proximity','Min SKUs per stock audit',RULES.stockAuditMinSkus||3,'SKUs/outlet'],['Field Operating Targets & Proximity','Gold proximity radius',RULES.goldMax,'metres'],['Field Operating Targets & Proximity','Silver proximity radius',RULES.silverMax,'metres'],['Field Operating Targets & Proximity','Copper review radius',RULES.copperMax,'metres'],['Field Operating Targets & Proximity','Possible duplicate call window',RULES.duplicateMinutes,'minutes'],['Field Operating Targets & Proximity','Newly created outlet window',RULES.newOutletDays||30,'days']]}else{headers=['Date','Employee','Zone','Total calls reported','Productive reported','Non-productive reported','Telephonic reported','Distinct order IDs in visit log','Order IDs','Order-flagged call rows','Outlet-log amount','Performance-report value','Productivity rule'];rows=f.daily.map(d=>{const outletOrders=d._allVisits.filter(v=>v._orderFlag),ids=[...new Set(outletOrders.map(v=>v._orderId).filter(x=>x&&x!=='0'))],reportedAmt=d._raw?num(val(d._raw,'Order_Amount','Retailer Order Value','Order_fulfillment_value','Secondary Value','Ordervalue')||val(d._attendanceRaw,'Ordervalue')):null;return [d._date,`${d._name} (${d._user})`,d._zone,d._totalCalls??'',d._productive??'',d._nonproductive??'',d._telephonic??'',ids.length,ids.join(', '),outletOrders.length,d._orderAmount||'',reportedAmt??'',d._productive===null?'Not reported':d._productive>=RULES.productiveTarget?'Meets minimum':'Below minimum']})}const csv=[headers,...rows].map(r=>r.map(x=>`"${String(x??'').replace(/"/g,'""')}"`).join(',')).join('\r\n');const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`bizom_${state.view}_${new Date().toISOString().slice(0,10)}.csv`;a.click();URL.revokeObjectURL(url)});
 function getGSheetHelper(){
   return (typeof FieldPulseGSheet!=='undefined'&&FieldPulseGSheet)||(typeof window!=='undefined'&&window.FieldPulseGSheet)||null;

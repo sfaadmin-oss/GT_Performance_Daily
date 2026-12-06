@@ -207,7 +207,7 @@
       } else if (reportKey === 'performance') {
         rec.report_date = isoDate;
         rec.username = pick(r, 'Username', 'Bizom User Name') || null;
-        rec.user_id = pick(r, 'User_id', 'User_ID') || null;
+        rec.user_id = pick(r, 'User_id', 'Bizom_User_ID', 'User_ID') || null;
       } else if (reportKey === 'attendance') {
         rec.report_date = isoDate;
         rec.username = pick(r, 'Username') || null;
