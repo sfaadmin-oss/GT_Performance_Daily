@@ -7,7 +7,7 @@
   <meta http-equiv="Expires" content="0">
   <title>Bizom Field Compliance | EZE</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-  <link rel="stylesheet" href="styles.css?v=20261206resp">
+  <link rel="stylesheet" href="styles.css?v=20261207zsm1">
 </head>
 <body>
   <div class="app-shell">
@@ -17,6 +17,7 @@
       <div class="side-label">SECONDARY GT (FIELD FORCE)</div>
       <button class="nav-item active" data-view="overview" title="Daily Compliance Overview"><span>▦</span> Overview</button>
       <button class="nav-item" data-view="performance" title="Sales Force Field Performance"><span>📈</span> Performance</button>
+      <button class="nav-item" data-view="zsmCoaching" title="ZSM Escalation &amp; Defaulter Coaching Pack"><span>🎯</span> ZSM Coaching</button>
       <button class="nav-item" data-view="employees" title="Employee Compliance Register"><span>♙</span> Employee compliance</button>
       <button class="nav-item" data-view="travelRoute" title="Travel Route · Field Map"><span>🗺</span> Travel Route</button>
       <button class="nav-item" data-view="collections" title="Outlet Payment Collections"><span>💰</span> Collections</button>
@@ -24,11 +25,12 @@
       <button class="nav-item" data-view="stockAudits" title="Outlet Stock Audits"><span>▦</span> Outlet stock audit</button>
       <button class="nav-item" data-view="attendance" title="Attendance & EOD Register"><span>◷</span> Attendance & EOD</button>
       <button class="nav-item" data-view="orders" title="Calls & Order Reconciliation"><span>▤</span> Calls & orders</button>
-      <button class="nav-item" data-view="orderBook" style="border-left: 3px solid #16a34a;" title="Order Book · Live Dec 26 Google Sheet Replica & Sync"><span>📒</span> Order Book</button>
+      <button class="nav-item nav-accent-green" data-view="orderBook" title="Order Book · Live Dec 26 Google Sheet Replica & Sync"><span>📒</span> Order Book</button>
       <div class="side-label" style="margin-top: 14px;">TERTIARY GT (IN-STORE RETAIL)</div>
-      <button class="nav-item" data-view="tertiary" style="border-left: 3px solid #8b5cf6;" title="In-Store Promoters & Tertiary Sales"><span>🛍</span> Tertiary GT</button>
+      <button class="nav-item nav-accent-purple" data-view="tertiary" title="In-Store Promoters & Tertiary Sales"><span>🛍</span> Tertiary GT</button>
       <div class="side-label" style="margin-top: 14px;">ORGANIZATION &amp; ROSTER</div>
-      <button class="nav-item" data-view="employeeRegister" style="border-left: 3px solid #10b981;" title="Master Employee & Promoter Register"><span>👥</span> Employee Register <span class="badge-notify hidden" id="rosterNotifyBadge">0</span></button>
+      <button class="nav-item nav-accent-emerald" data-view="employeeRegister" title="Master Employee & Promoter Register"><span>👥</span> Employee Register <span class="badge-notify hidden" id="rosterNotifyBadge">0</span></button>
+      <button class="nav-item nav-accent-green" data-view="lmsTraining" title="EZE LMS · Course 1 Training Progress & WordPress Approvals"><span>🎓</span> EZE LMS &amp; Training</button>
       <div class="side-label" style="margin-top: 14px;">SETTINGS</div>
       <button class="nav-item" data-view="rules" title="Rules Configuration"><span>⚙</span> Rules configuration</button>
       <div class="sidebar-bottom"><div class="status-dot"></div><div><strong>Local analysis</strong><small>Files stay in this browser</small></div></div>
@@ -47,6 +49,7 @@
           <button type="button" class="freshness-pill pill-warning hidden" id="freshnessBadgeBtn" title="Review operational data freshness & upload fresh reports">
             <span class="pill-dot"></span> <span id="freshnessBadgeText">Auditing freshness…</span>
           </button>
+          <button type="button" class="button button-ghost" id="openGeminiBtn" title="Ask Gemini AI over live dashboard data &amp; draft summaries">✨ Gemini AI</button>
           <button type="button" class="button button-primary" id="openBizomSyncBtn" title="Ask Date Range &amp; Zones, then auto-download 8 Bizom reports via Playwright">🤖 Auto-Run Bizom Sync</button>
           <button type="button" class="button button-ghost" id="openUploadBtn">📁 Upload Data</button>
           <span class="data-status" id="dataStatus" title="Loading report data…">Loading…</span>
@@ -575,6 +578,226 @@
           <div class="table-wrap"><table id="trItineraryTable"></table></div>
         </section>
       </section>
+      <section id="view-lmsTraining" class="view-section hidden">
+        <div class="lms-hero-banner panel">
+          <div class="roster-hero-content">
+            <div class="eyebrow" style="color:#93c5fd;">EZE LMS MANAGEMENT CONSOLE · COURSE 1 – EVERYTHING EZE</div>
+            <h2>EZE LMS Training Progress &amp; Account Approvals</h2>
+            <p>Mirrors WordPress EZE LMS Console (`Overview`, `Employees`, `Approvals`, `Reports &amp; Exports`, `Connection`) linked live with Bizom field compliance.</p>
+          </div>
+          <div class="roster-hero-actions">
+            <span id="lmsConnPill" class="gem-status-pill">Checking LMS…</span>
+            <button type="button" class="button button-ghost" id="lmsToggleConfigBtn">🔌 Connect WP API</button>
+            <button type="button" class="button button-ghost" id="lmsSyncWpBtn">🔄 Sync WP</button>
+            <button type="button" class="button button-primary" id="lmsUploadCsvBtn">📄 Upload LMS Report (.xlsx/.csv)</button>
+            <button type="button" class="button button-ghost" id="lmsAskGeminiBtn">✨ Ask Gemini</button>
+            <input type="file" id="lmsCsvFileInput" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="visually-hidden">
+          </div>
+        </div>
+
+        <div id="lmsWpConfigBar" class="gem-key-bar panel hidden" style="border-radius:12px;margin-bottom:16px;border:1px solid #bfdbfe;">
+          <div class="gem-key-note">
+            <strong>Connect Live WordPress EZE LMS REST API (<code>/wp-json/eze/v1</code>)</strong>
+            <span>Credentials are saved strictly to local git-ignored <code>.env</code> via <code>/api/lms-save-config</code> (never exposed in browser JS or GitHub).</span>
+          </div>
+          <div class="gem-key-form">
+            <input type="url" id="lmsWpUrlInput" placeholder="https://ezeaircare.com/lms" autocomplete="off">
+            <input type="text" id="lmsWpUserInput" placeholder="WordPress Admin Username" autocomplete="off">
+            <input type="password" id="lmsWpPassInput" placeholder="24-char Application Password" autocomplete="off">
+            <button type="button" class="button button-primary" id="lmsSaveWpBtn">Save WP Config to .env</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="lmsKpis"></div>
+
+        <!-- Global Filters + 5 Sub-Tabs matching WordPress EZE LMS Dashboard v2.2.0 -->
+        <section class="panel" style="padding:14px 18px;margin-bottom:16px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+            <div class="subtab-bar">
+              <button type="button" class="subtab-btn active" data-lms-tab="overview">📊 Overview</button>
+              <button type="button" class="subtab-btn" data-lms-tab="employees">👥 Employee Management</button>
+              <button type="button" class="subtab-btn" data-lms-tab="approvals">✅ Approvals &amp; Accounts</button>
+              <button type="button" class="subtab-btn" data-lms-tab="reports">📥 Reports &amp; Exports</button>
+              <button type="button" class="subtab-btn" data-lms-tab="settings">⚙ Connection &amp; Status</button>
+            </div>
+            <span id="lmsCountTag" class="subtle-tag">0 learners</span>
+          </div>
+          <div class="lms-filter-bar" style="margin-bottom:0;">
+            <input type="search" id="lmsSearchInput" placeholder="Search name, username, email, city, ZSM…">
+            <select id="lmsDesigFilter"><option value="all">All Designations</option></select>
+            <select id="lmsZoneFilter"><option value="all">All Zones</option></select>
+            <select id="lmsApprovalFilter">
+              <option value="all">All Approvals</option>
+              <option value="approved">Approved</option>
+              <option value="pending">Pending</option>
+              <option value="not_configured">Needs Review</option>
+              <option value="rejected">Rejected</option>
+              <option value="suspended">Suspended</option>
+            </select>
+            <select id="lmsCourseStatusFilter">
+              <option value="all">All Course 1 Status</option>
+              <option value="finished">Passed / Finished</option>
+              <option value="started">In Progress</option>
+              <option value="enrolled">Enrolled (0%)</option>
+              <option value="not_enrolled">Not Enrolled</option>
+              <option value="failed">Failed</option>
+            </select>
+            <select id="lmsProgressFilter">
+              <option value="all">Any Progress %</option>
+              <option value="complete">100% Completed</option>
+              <option value="partial">1% – 99% In Progress</option>
+              <option value="zero">0% / Not Started</option>
+            </select>
+            <select id="lmsPerPageSelect" aria-label="Rows per page">
+              <option value="25">25 rows</option>
+              <option value="50" selected>50 rows</option>
+              <option value="100">100 rows</option>
+              <option value="250">250 rows</option>
+              <option value="500">500 rows</option>
+            </select>
+            <button type="button" class="button button-ghost" id="lmsClearFiltersBtn">Clear all</button>
+          </div>
+        </section>
+
+        <!-- Sub-Tab 1: Overview (Clickable Drilldown KPIs + Approval Distribution Bars) -->
+        <div id="lms-pane-overview" class="lms-pane">
+          <div id="lmsProgressSourceNotice" class="data-freshness-banner warn hidden" style="margin-bottom:14px;">
+            <div class="freshness-banner-content">
+              <span class="freshness-banner-icon">ℹ️</span>
+              <div>
+                <strong>Course 1 Lesson Progress % requires 1 report upload (WP Plugin v2.2.0 REST limitation):</strong>
+                <span>Your WordPress plugin v2.2.0 disables <code>/wp-json/eze/v1/progress</code> over REST (returning <code>available: false</code>). In WordPress <b>EZE LMS Dashboard → Reports &amp; Exports</b>, click <b>Export LMS Report (Excel)</b> or <b>Course 1 Enrolments (CSV)</b>, then upload it via <b>📄 Upload LMS Report (.xlsx/.csv)</b> above to see exact Lesson Progress % bars — or upgrade the WP plugin to expose <code>/progress</code> over REST.</span>
+              </div>
+            </div>
+          </div>
+          <div class="panel" style="margin-bottom:16px;">
+            <div class="panel-head">
+              <div>
+                <h2>Management Snapshot · Employee Access &amp; Approvals</h2>
+                <p>Click any status card to open the prioritised Approval Queue filtered to that decision group.</p>
+              </div>
+            </div>
+            <div class="lms-drill-grid" id="lmsOverviewApprovalCards"></div>
+            <div class="lms-dist-box" id="lmsOverviewBars"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Course 1 – Everything EZE Performance &amp; Bizom Field Alignment</h2>
+                <p>Click any Course 1 card to jump to Reports &amp; Exports filtered to that status.</p>
+              </div>
+            </div>
+            <div class="lms-drill-grid" id="lmsOverviewCourseCards"></div>
+          </div>
+        </div>
+
+        <!-- Sub-Tab 2: Employee Management (Master + Inline WordPress Meta Edit + Mailto) -->
+        <div id="lms-pane-employees" class="lms-pane hidden">
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Employee Master Directory</h2>
+                <p>Edit WordPress Designation / Zone / City metadata directly via REST or compare against Bizom field scores.</p>
+              </div>
+            </div>
+            <div class="table-wrap"><table id="lmsEmployeesTable"></table></div>
+          </section>
+        </div>
+
+        <!-- Sub-Tab 3: Approvals & Accounts (Prioritised Queue + Bulk Select & Bulk Actions) -->
+        <div id="lms-pane-approvals" class="lms-pane hidden">
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Prioritised Approval Queue &amp; Account Controls</h2>
+                <p>Pending and unconfigured accounts are listed first. Select checkboxes to bulk approve, set pending, reject, or suspend in WordPress.</p>
+              </div>
+              <span id="lmsBulkCountTag" class="subtle-tag">0 selected</span>
+            </div>
+            <div class="lms-bulk-bar">
+              <strong>Bulk actions for selected employees:</strong>
+              <button type="button" class="button button-primary" id="lmsBulkApproveBtn">✓ Bulk Approve</button>
+              <button type="button" class="button button-ghost" id="lmsBulkPendingBtn">↺ Bulk Pending</button>
+              <button type="button" class="button button-ghost" id="lmsBulkSuspendBtn">⏸ Bulk Suspend</button>
+              <button type="button" class="button button-ghost" id="lmsBulkRejectBtn" style="color:#b91c1c;border-color:#fecaca;">✕ Bulk Reject</button>
+            </div>
+            <div class="table-wrap"><table id="lmsApprovalsTable"></table></div>
+          </section>
+        </div>
+
+        <!-- Sub-Tab 4: Reports & Exports (Exact LMS-Report.xlsx + Course 1 CSV + Master CSV + Pagination) -->
+        <div id="lms-pane-reports" class="lms-pane hidden">
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Course 1 Reports &amp; Official Exports</h2>
+                <p>Exports exact <code>LMS-Report.xlsx</code> (<code>Raw Data</code> sheet, 12 columns), Course 1 Enrolments CSV, or Employee Master CSV matching current filters.</p>
+              </div>
+              <div class="panel-head-actions">
+                <button type="button" class="button button-primary" id="lmsExportXlsxBtn">📊 Export LMS Report (XLSX)</button>
+                <button type="button" class="button button-ghost" id="lmsExportCourse1CsvBtn">↓ Course 1 (CSV)</button>
+                <button type="button" class="button button-ghost" id="lmsExportEmpCsvBtn">↓ Employee Master (CSV)</button>
+                <button type="button" class="button button-ghost" id="lmsUploadReportTabBtn">📄 Upload WP Report (.xlsx/.csv)</button>
+              </div>
+            </div>
+            <div class="table-wrap"><table id="lmsTable"></table></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;flex-wrap:wrap;gap:8px;">
+              <span id="lmsPageInfo" class="muted" style="font-size:12px;">Showing 0 rows</span>
+              <div style="display:flex;gap:8px;">
+                <button type="button" class="button button-ghost" id="lmsPrevPageBtn">‹ Previous</button>
+                <button type="button" class="button button-ghost" id="lmsNextPageBtn">Next ›</button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- Sub-Tab 5: Connection & Integration Status -->
+        <div id="lms-pane-settings" class="lms-pane hidden">
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Integration Status &amp; Scope Notes</h2>
+                <p>Live status across WordPress EZE LMS REST API, LearnPress engine, Course 1 report file, and Bizom Field Pulse matching.</p>
+              </div>
+            </div>
+            <div class="table-wrap"><table id="lmsSettingsTable"></table></div>
+          </section>
+        </div>
+      </section>
+      <section id="view-zsmCoaching" class="view-section hidden">
+        <div class="zsm-hero-banner panel">
+          <div class="roster-hero-content">
+            <div class="eyebrow" style="color:#fda4af;">REGIONAL MANAGEMENT · ZSM ESCALATION &amp; FIELD COACHING</div>
+            <h2>ZSM Escalation &amp; Defaulter Coaching Pack</h2>
+            <p>Team-by-team compliance risks, late 1st calls, invalid Stock Audits, telephonic GPS alerts, and 0%-progress EZE LMS learners with 1-click WhatsApp &amp; Gemini AI briefs.</p>
+          </div>
+        </div>
+        <div class="kpi-grid" id="zsmCoachKpis"></div>
+        <div class="zsm-cards-grid" id="zsmCoachCards"></div>
+        <section class="panel" style="margin-top:18px;">
+          <div class="panel-head">
+            <div>
+              <h2>Rep Coaching &amp; Defaulter Watchlist</h2>
+              <p>Ranked by rule exception severity across the active date/zone/ZSM filters.</p>
+            </div>
+            <div class="panel-head-actions">
+              <span id="zsmDefaulterCount" class="subtle-tag">0 flagged</span>
+            </div>
+          </div>
+          <div class="lms-filter-bar">
+            <input type="search" id="zsmDefaulterSearch" placeholder="Search rep, ID, ZSM, zone…">
+            <select id="zsmIssueFilter">
+              <option value="all">All Rule Exceptions</option>
+              <option value="late">Late Attendance / 1st Call</option>
+              <option value="stock">Stock Audit Failures</option>
+              <option value="tele">Telephonic / &gt;100m GPS (3+)</option>
+              <option value="zero">Zero Orders / Low PC</option>
+              <option value="lms">EZE LMS 0% / Not Enrolled</option>
+            </select>
+          </div>
+          <div class="table-wrap"><table id="zsmDefaulterTable"></table></div>
+        </section>
+      </section>
       <footer class="footer"><span>FIELD PULSE · Bizom compliance workspace</span><span>GPS proximity is not proof of outlet entry. Review approvals are recorded outside this dashboard.</span></footer>
     </main>
   </div>
@@ -990,12 +1213,67 @@
     </div>
   </dialog>
 
+  <!-- Gemini AI Operations Analyst Modal (@google/genai Local Proxy) -->
+  <dialog id="geminiDialog" class="modal-dialog modal-lg" aria-labelledby="geminiTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <span class="eyebrow">GOOGLE GENAI SDK · LIVE DATA ANALYST</span>
+          <h2 id="geminiTitle">✨ Bizom Field Pulse AI Assistant</h2>
+        </div>
+        <div class="gem-head-tools">
+          <span id="geminiStatusPill" class="gem-status-pill">Checking SDK…</span>
+          <button type="button" class="button button-sm button-ghost" id="geminiToggleKeyBtn" title="Configure local .env Gemini API key">🔑 API Key</button>
+          <button type="button" class="icon-close" id="geminiCloseBtn" aria-label="Close Gemini AI">×</button>
+        </div>
+      </div>
+
+      <div id="geminiKeySetupBar" class="gem-key-bar hidden">
+        <div class="gem-key-note">
+          <strong>Connect Local Gemini API Key</strong>
+          <span>Saved strictly to git-ignored <code>.env</code> on your PC and used only by <code>/api/gemini</code> via <code>@google/genai</code> (never exposed in GitHub or browser storage).</span>
+        </div>
+        <div class="gem-key-form">
+          <input type="password" id="geminiApiKeyInput" placeholder="Paste Gemini API key (AIza…)" autocomplete="off">
+          <select id="geminiModelSelect" aria-label="Gemini model">
+            <option value="gemini-3.5-flash-lite" selected>gemini-3.5-flash-lite (Fast · Default)</option>
+            <option value="gemini-3.5-flash">gemini-3.5-flash (Balanced)</option>
+            <option value="gemini-3.8-flash">gemini-3.8-flash (Deep Reasoning)</option>
+          </select>
+          <button type="button" class="button button-primary" id="geminiSaveKeyBtn">Save Key to .env</button>
+        </div>
+      </div>
+
+      <div class="gem-presets-bar">
+        <button type="button" class="gem-preset-chip" data-gemini-preset="brief" data-gemini-task="executive_brief" data-gemini-prompt="Generate a crisp WhatsApp &amp; email-ready Executive Daily Summary across all active filters: overall compliance KPIs, Zone leaderboard, Top performers, Defaulters needing coaching, Order Book progress, and Tertiary GT highlight.">📋 Executive Brief (ZSM)</button>
+        <button type="button" class="gem-preset-chip" data-gemini-preset="audit" data-gemini-task="anomaly_audit" data-gemini-prompt="Audit the current filtered records for compliance exceptions: pinpoint invalid Stock Audit failures, telephonic/GPS distance issues, late Attendance/First Call patterns, and priority reps to coach.">🔍 Audit Stock &amp; GPS Anomalies</button>
+        <button type="button" class="gem-preset-chip" data-gemini-preset="parity" data-gemini-task="roster_match" data-gemini-prompt="Analyze the unregistered Parity personnel detected in raw reports: check who matches existing roster reps (aliases/spelling variants), classify Secondary GT vs Tertiary EFE Promoter, and recommend who to onboard.">🧩 Parity &amp; Roster Match</button>
+        <button type="button" class="gem-preset-chip" data-gemini-preset="ob" data-gemini-task="chat" data-gemini-prompt="Summarize our Dec 26 Order Book cycle target achievement by zone, identify the lowest achieving reps/states, and estimate run-rate needed to close target.">📒 Order Book Pace</button>
+        <button type="button" class="gem-preset-chip" data-gemini-preset="tert" data-gemini-task="chat" data-gemini-prompt="Summarize Tertiary GT in-store promoter (EFE) performance: attendance rate vs selling EFEs, total MRP sell-out, and key gap areas.">🛍 Tertiary EFE Check</button>
+        <button type="button" class="gem-preset-chip" data-gemini-preset="lms" data-gemini-task="lms_correlation" data-gemini-prompt="Analyze EZE LMS Course 1 training progress &amp; pending approvals vs Bizom field compliance rates. Highlight zero-progress enrolled learners and training impact on field performance.">🎓 LMS &amp; Field Correlation</button>
+        <button type="button" class="gem-preset-chip gem-clear-chip" id="geminiClearChatBtn">🧹 Clear</button>
+      </div>
+
+      <div id="geminiChatFeed" class="gem-chat-feed">
+        <div class="gem-empty-state">Ask any question about your active filtered Compliance, Performance, Stock Audits, Order Book (<code>Dec 26</code>), Tertiary GT, or Employee Parity data — or click a preset chip above.</div>
+      </div>
+
+      <div class="gem-input-bar">
+        <textarea id="geminiPromptInput" rows="2" placeholder="Ask Gemini anything about your filtered dashboard (e.g. &quot;Which West zone reps missed Stock Audit or 1st call today?&quot;)…"></textarea>
+        <button type="button" class="button button-primary" id="geminiSendBtn">Send ↵</button>
+      </div>
+    </div>
+  </dialog>
+
   <div id="toastNotification" class="toast-notification hidden" role="status" aria-live="polite"></div>
   <script src="india-map-data.js?v=20261118d"></script>
   <script src="xlsx-export.js?v=20261205xlsx2"></script>
   <script src="gsheet-sync.js?v=20261205gs3"></script>
   <script src="supabase-sync.js?v=20261205db2"></script>
-  <script src="app.js?v=20261205pw2"></script>
+  <script src="app.js?v=20261207zsm1"></script>
+  <script src="lms-ui.js?v=20261207lms4"></script>
+  <script src="gemini-ui.js?v=20261207zsm1"></script>
+  <script src="zsm-coaching.js?v=20261207zsm1"></script>
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="travel-route.js?v=20261205gl3"></script>
 </body>

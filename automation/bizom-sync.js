@@ -802,8 +802,12 @@ async function run() {
 
         if (plan.syncSupabase && db && typeof db.syncReport === 'function') {
           const sbRes = await db.syncReport(rep.key, rows);
-          rec.supabaseSynced = Boolean(sbRes && sbRes.ok);
-          logger.log('INFO', `[${rep.id}] Supabase sync (${sbRes.mode}): ${sbRes.count} rows synced cleanly.`);
+          const uploadedCnt = sbRes?.uploaded ?? sbRes?.count ?? rows.length;
+          const dbCnt = sbRes?.dbCount ?? uploadedCnt;
+          rec.supabaseSynced = Boolean(sbRes && (sbRes.ok || typeof sbRes.uploaded === 'number' || typeof sbRes.dbCount === 'number'));
+          rec.supabaseUploaded = uploadedCnt;
+          rec.supabaseDbCount = dbCnt;
+          logger.log('INFO', `[${rep.id}] Supabase sync (${sbRes?.mode || rep.syncMode}): ${uploadedCnt} rows uploaded (dbCount=${dbCnt}, latest=${sbRes?.maxDate || 'n/a'}).`);
         }
 
         rec.status = 'ok';

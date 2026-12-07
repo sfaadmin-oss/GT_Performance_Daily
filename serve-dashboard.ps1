@@ -44,6 +44,39 @@ function Read-SharedBytes([string]$Path) {
   throw $lastError
 }
 
+function Send-JsonResponse($stream, [int]$statusCode, [string]$statusText, [string]$jsonText) {
+  $resBytes = [System.Text.Encoding]::UTF8.GetBytes($jsonText)
+  $headText = "HTTP/1.1 $statusCode $statusText`r`nAccess-Control-Allow-Origin: *`r`nContent-Type: application/json; charset=utf-8`r`nContent-Length: $($resBytes.Length)`r`nCache-Control: no-store`r`nConnection: close`r`n`r`n"
+  $headBytes = [System.Text.Encoding]::ASCII.GetBytes($headText)
+  $stream.Write($headBytes, 0, $headBytes.Length)
+  $stream.Write($resBytes, 0, $resBytes.Length)
+  $stream.Flush()
+}
+
+function Invoke-GeminiNode([string]$scriptPath, [string]$flag, [byte[]]$stdinBytes) {
+  $psi = [System.Diagnostics.ProcessStartInfo]::new('node', "`"$scriptPath`" $flag")
+  $psi.WorkingDirectory = $rootPath
+  $psi.UseShellExecute = $false
+  $psi.RedirectStandardInput = ($null -ne $stdinBytes)
+  $psi.RedirectStandardOutput = $true
+  $psi.RedirectStandardError = $true
+  $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+  $psi.StandardErrorEncoding = [System.Text.Encoding]::UTF8
+  $proc = [System.Diagnostics.Process]::Start($psi)
+  if ($null -ne $stdinBytes) {
+    $proc.StandardInput.BaseStream.Write($stdinBytes, 0, $stdinBytes.Length)
+    $proc.StandardInput.BaseStream.Flush()
+    $proc.StandardInput.Close()
+  }
+  $out = $proc.StandardOutput.ReadToEnd()
+  $err = $proc.StandardError.ReadToEnd()
+  $proc.WaitForExit()
+  if ([string]::IsNullOrWhiteSpace($out)) {
+    return (@{ ok = $false; error = $(if ($err) { $err } else { "Gemini service exited with code $($proc.ExitCode)" }) } | ConvertTo-Json -Compress)
+  }
+  return $out
+}
+
 try {
   while ($true) {
     $client = $listener.AcceptTcpClient()
@@ -105,6 +138,67 @@ try {
         continue
       }
       
+      # Handle GET /api/gemini-status -> check @google/genai SDK & key readiness (never returns key)
+      if ($method -eq 'GET' -and $requestPath -eq '/api/gemini-status') {
+        $gScript = [System.IO.Path]::Combine($rootPath, 'automation', 'gemini-service.js')
+        $resJson = Invoke-GeminiNode -scriptPath $gScript -flag '--status' -stdinBytes $null
+        Send-JsonResponse $stream 200 'OK' $resJson
+        continue
+      }
+
+      # Handle POST /api/gemini -> forward prompt + live context to Node @google/genai SDK
+      if ($method -eq 'POST' -and $requestPath -eq '/api/gemini') {
+        try {
+          $gScript = [System.IO.Path]::Combine($rootPath, 'automation', 'gemini-service.js')
+          $resJson = Invoke-GeminiNode -scriptPath $gScript -flag '--stdin' -stdinBytes $bodyBytes
+          Send-JsonResponse $stream 200 'OK' $resJson
+        } catch {
+          $errJson = (@{ ok = $false; error = $_.Exception.Message } | ConvertTo-Json -Compress)
+          Send-JsonResponse $stream 500 'Internal Server Error' $errJson
+        }
+        continue
+      }
+
+      # Handle POST /api/gemini-save-key -> save API key into local git-ignored .env
+      if ($method -eq 'POST' -and $requestPath -eq '/api/gemini-save-key') {
+        try {
+          $gScript = [System.IO.Path]::Combine($rootPath, 'automation', 'gemini-service.js')
+          $resJson = Invoke-GeminiNode -scriptPath $gScript -flag '--save-key' -stdinBytes $bodyBytes
+          Send-JsonResponse $stream 200 'OK' $resJson
+        } catch {
+          $errJson = (@{ ok = $false; error = $_.Exception.Message } | ConvertTo-Json -Compress)
+          Send-JsonResponse $stream 400 'Bad Request' $errJson
+        }
+        continue
+      }
+
+      # Handle GET/POST /api/lms-* -> EZE LMS WordPress API proxy & report persistence
+      if ($method -eq 'GET' -and $requestPath -eq '/api/lms-status') {
+        $lScript = [System.IO.Path]::Combine($rootPath, 'automation', 'lms-service.js')
+        $resJson = Invoke-GeminiNode -scriptPath $lScript -flag '--status' -stdinBytes $null
+        Send-JsonResponse $stream 200 'OK' $resJson
+        continue
+      }
+      if ($method -eq 'POST' -and ($requestPath -eq '/api/lms-save-config' -or $requestPath -eq '/api/lms-sync' -or $requestPath -eq '/api/lms-manage-user' -or $requestPath -eq '/api/lms-bulk-manage' -or $requestPath -eq '/api/lms-parse-xlsx' -or $requestPath -eq '/api/lms-save-report')) {
+        try {
+          $lScript = [System.IO.Path]::Combine($rootPath, 'automation', 'lms-service.js')
+          $flag = switch ($requestPath) {
+            '/api/lms-save-config' { '--save-config' }
+            '/api/lms-sync'        { '--sync' }
+            '/api/lms-manage-user' { '--manage-user' }
+            '/api/lms-bulk-manage' { '--bulk-manage' }
+            '/api/lms-parse-xlsx'  { '--parse-xlsx' }
+            '/api/lms-save-report' { '--save-report' }
+          }
+          $resJson = Invoke-GeminiNode -scriptPath $lScript -flag $flag -stdinBytes $bodyBytes
+          Send-JsonResponse $stream 200 'OK' $resJson
+        } catch {
+          $errJson = (@{ ok = $false; error = $_.Exception.Message } | ConvertTo-Json -Compress)
+          Send-JsonResponse $stream 400 'Bad Request' $errJson
+        }
+        continue
+      }
+
       # Handle GET /api/automation-logs -> return latest Playwright run log & JSON summary
       if ($method -eq 'GET' -and $requestPath -eq '/api/automation-logs') {
         $latestJsonPath = [System.IO.Path]::Combine($rootPath, 'automation', 'logs', 'latest_run.json')
