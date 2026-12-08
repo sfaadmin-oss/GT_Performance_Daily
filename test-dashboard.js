@@ -306,9 +306,9 @@ suite('COMMON TEST 2: Integration & Data Pipeline Tests', (s) => {
     assert(recs.stockAudits.length > 0, `Built ${recs.stockAudits.length} stock audit records`);
     assert(recs.collections.length > 0, `Built ${recs.collections.length} collection records`);
     assert(recs.orders.length > 0, `Built ${recs.orders.length} unique order records`);
-    const validEfeCodes = new Set(app.state.efeEmployees.map(r => String(app.val(r, 'EFE Code') || '').trim()).filter(c => c && /^EFE/i.test(c)));
+    const validEfeCodes = new Set(app.state.efeEmployees.filter(r => String(app.val(r, 'Status', 'status') || 'Active').trim().toLowerCase() === 'active').map(r => String(app.val(r, 'EFE Code') || '').trim()).filter(c => c && /^EFE/i.test(c)));
     assert(recs.tertiary && recs.tertiary.sales.length > 0 && recs.tertiary.sales.length <= app.state.tertiarySales.length, `Built ${recs.tertiary?.sales.length} valid tertiary sales records from ${app.state.tertiarySales.length} CSV rows`);
-    assertEquals(recs.tertiary.promoters.length, validEfeCodes.size, `Enriched ${recs.tertiary.promoters.length} in-store promoters (expected ${validEfeCodes.size})`);
+    assertEquals(recs.tertiary.promoters.length, validEfeCodes.size, `Enriched ${recs.tertiary.promoters.length} active in-store promoters (expected ${validEfeCodes.size})`);
 
     const visitsWithOrderGPS = recs.visits.filter(v => v._orderCoord && v._orderCoord !== '');
     console.log(`    Cross-verified visits with Order Report GPS: ${visitsWithOrderGPS.length}`);
@@ -363,8 +363,13 @@ suite('COMMON TEST 2: Integration & Data Pipeline Tests', (s) => {
     assert(parity.unregistered.every(u => u.days > 0), 'All unregistered personnel have active days recorded in report');
     assert(first.channel === 'Secondary GT' || first.channel === 'Tertiary GT', 'Unregistered mapped to proper channel');
 
-    // Inactive detection
-    assert(parity.inactive && parity.inactive.length > 0, `Parity audit detects inactive roster reps (got ${parity.inactive.length})`);
+    // Inactive detection: verify Active roster rep with zero activity is flagged cleanly
+    const origCustom = app.state.customRoster;
+    app.saveCustomRoster({ added: [{ name: 'QA Zero Activity Rep', code: 'QA000', channel: 'Secondary GT', designation: 'Sales Officer', zone: 'West', status: 'Active' }], overrides: {} });
+    const parityZeroAct = app.auditRosterParity();
+    app.saveCustomRoster(origCustom || { added: [], overrides: {} });
+    app.applyCustomRoster();
+    assert(Array.isArray(parity.inactive) && parityZeroAct.inactive.some(x => x.name === 'QA Zero Activity Rep'), `Parity audit detects active roster reps with zero field activity (got ${parityZeroAct.inactive.length})`);
   });
 
   runTest(s, 'Employee Register Add & Resign Lifecycle: persists additions, overrides status, and calculates parity reactivity', () => {
@@ -1074,6 +1079,39 @@ suite('COMMON TEST 4: UI, Security, Sanitization & Performance Tests', (s) => {
     ['view-zsmCoaching', 'zsmCoachCards', 'zsmDefaulterTable', 'zsmIssueFilter'].forEach(id => {
       assert(indexHtml.includes(id), `index.html includes ZSM Coaching element #${id}`);
     });
+  });
+
+  runTest(s, 'Active Roster Only & Newcomers Routed to Register: excludes inactive/newcomers from Secondary & Tertiary GT', () => {
+    const htmlSrc = fs.readFileSync(path.resolve(__dirname, 'index.html'), 'utf8');
+    assert(htmlSrc.includes('<option value="Active" selected>'), 'Employee status filter defaults to Active in index.html');
+    const built = app.buildRecords();
+    const t = built.tertiary;
+    const inactiveCodes = new Set(app.state.efeEmployees.filter(r => String(app.val(r, 'Status', 'status') || 'Active').trim().toLowerCase() !== 'active').map(r => String(app.val(r, 'EFE Code') || '').trim().toUpperCase()).filter(Boolean));
+    assert(t.promoters.every(p => String(p._status || '').toLowerCase() === 'active' && p._code !== 'UNMAPPED'), 'Tertiary promoters include ONLY Active EFE roster entries');
+    assert(!t.promoters.some(p => inactiveCodes.has(String(p._code || '').toUpperCase())), 'All Inactive EFE roster entries excluded from Tertiary promoters');
+    assert(!t.attendanceLogs.some(a => inactiveCodes.has(String(a._code || '').toUpperCase())), 'Inactive EFE attendance logs excluded from Tertiary attendance');
+    assert(!t.activityLogs.some(a => inactiveCodes.has(String(a._code || '').toUpperCase())), 'Inactive EFE activity excluded from Tertiary activity');
+    assert(!t.sales.some(sr => app.key(sr._promoter).includes('priya taak')), 'Unregistered newcomer sales excluded from Tertiary sales');
+
+    // Default Secondary filtered() excludes Resigned reps
+    getEl('empStatusFilter').value = '';
+    const defaultSec = app.filtered();
+    assert(defaultSec.daily.length > 0 && defaultSec.daily.every(d => d._empStatus === 'Active'), 'Default Secondary GT filtered() shows Active employees only');
+
+    // Newcomer across reports routes to auditRosterParity().unregistered
+    const origPerf = app.state.performance;
+    const origAtt = app.state.attendance;
+    app.state.performance = [...origPerf, { Date: '2026-12-07', 'Employee Name': 'Brand Newcomer Test', Username: 'IBEL9988', Zone: 'West', TC: '5', PC: '1' }];
+    app.state.attendance = [...origAtt, { For_Date: '2026-12-07', User_Name: 'New EFE Promoter', Username: 'EFE9988', Zone: 'West', Status: 'Marked', Attendance: 'Present' }];
+    const parity = app.auditRosterParity();
+    const secBuiltWithNew = app.buildRecords();
+    app.state.performance = origPerf;
+    app.state.attendance = origAtt;
+
+    assert(parity.unregistered.some(u => u.name === 'Brand Newcomer Test' && u.channel === 'Secondary GT'), 'Unregistered Secondary newcomer goes to Employee Register parity');
+    assert(parity.unregistered.some(u => u.name === 'New EFE Promoter' && u.channel === 'Tertiary GT'), 'Unregistered EFE newcomer goes to Employee Register parity as Tertiary GT');
+    assert(!secBuiltWithNew.daily.some(d => d._name === 'Brand Newcomer Test'), 'Unregistered Secondary newcomer excluded from Secondary GT daily records');
+    assert(!secBuiltWithNew.tertiary.promoters.some(p => p._name === 'New EFE Promoter'), 'Unregistered EFE newcomer excluded from Tertiary GT promoters');
   });
 });
 

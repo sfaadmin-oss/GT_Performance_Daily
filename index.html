@@ -90,7 +90,7 @@
           <label>Search employee <input id="employeeSearchFilter" type="search" placeholder="Employee name or ID…"></label>
           <label>Search employee / outlet <input id="searchFilter" type="search" placeholder="Name, user ID, outlet…"></label>
           <label>Overall rating <select id="complianceFilter"><option value="all">All ratings</option><option value="Excellent">Excellent</option><option value="Good">Good</option><option value="Moderate">Moderate</option><option value="Bad">Bad</option><option value="Absent">Absent</option></select></label>
-          <label>Employee status <select id="empStatusFilter"><option value="all">All (Active &amp; Resigned)</option><option value="Active">Active</option><option value="Resigned">Resigned</option></select></label>
+          <label>Employee status <select id="empStatusFilter"><option value="Active" selected>Active Only (DATA Roster)</option><option value="all">All (Active &amp; Resigned)</option><option value="Resigned">Resigned</option></select></label>
         </div>
       </section>
       <div id="uploadPanel" class="panel upload-panel hidden"><div><h2>Load your reports</h2><p>Choose the required reports and Employee Zone Map CSV. Only employees listed in that roster will appear. Attendance, Order, Stock at Outlet, and Collection reports are optional uploads.</p></div><div class="upload-grid"><label>Outlet Time Spent Analysis<input type="file" id="visitFile" accept=".csv,text/csv"></label><label>User Performance Report<input type="file" id="performanceFile" accept=".csv,text/csv"></label><label>Attendance Report (optional)<input type="file" id="attendanceFile" accept=".csv,text/csv"></label><label>Outlet Master Report<input type="file" id="masterFile" accept=".csv,text/csv"></label><label>Employee Zone Map<input type="file" id="employeeDetailsFile" accept=".csv,text/csv"></label><label>Order Report (optional)<input type="file" id="orderFile" accept=".csv,text/csv"></label><label>Stock at Outlet (optional)<input type="file" id="stockAuditFile" accept=".csv,text/csv"></label><label>Collection Report (optional)<input type="file" id="collectionFile" accept=".csv,text/csv"></label><label>Tertiary Sales (optional)<input type="file" id="tertiarySalesFile" accept=".csv,text/csv"></label><label>EFE Employee Roster (optional)<input type="file" id="efeEmployeeFile" accept=".csv,text/csv"></label></div><button class="button button-primary" id="applyUploads">Use selected files &amp; override Data folder</button></div>
@@ -1270,7 +1270,7 @@
   <script src="xlsx-export.js?v=20261205xlsx2"></script>
   <script src="gsheet-sync.js?v=20261205gs3"></script>
   <script src="supabase-sync.js?v=20261205db2"></script>
-  <script src="app.js?v=20261207zsm1"></script>
+  <script src="app.js?v=20261208active1"></script>
   <script src="lms-ui.js?v=20261207lms4"></script>
   <script src="gemini-ui.js?v=20261207zsm1"></script>
   <script src="zsm-coaching.js?v=20261207zsm1"></script>
